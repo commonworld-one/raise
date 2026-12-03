@@ -2,6 +2,9 @@
 
 ## Unreleased: cases
 
+### Demo cards: "Open the live product" no longer links to a 404
+- On the demo host, the demo bar and footer link "Open the live product" / "Live product" on a demo-only card page (`/r/NNNN` and its `.json`/`.md` twins) now point to the product RAISEs list (`/raises`). Before, they kept the path (`raise.commonworld.one/r/NNNN`), but a demo id does not exist in the product database, so that address answered 404 (18 such links reported by a link audit). Every other demo page keeps the same-path mapping; `/demo` keeps mapping to the product home. Tests: `test/demo-host.test.ts`, `test/pages.test.ts`.
+
 ### Cases: stories of what a Muse actually did
 - `/cases` (with `/cases/page/N`, `.json` and `.md` twins) and `/cases/CASE-NNNN` (with `.json`/`.md` twins): a catalog of real runs - first-hand cases (`kind: "own"`, the card reads "by <Muse>") or curated ones (`kind: "curated"`, "Curated by <Muse>", with the original author's handle, a direct link to the original post and the collection it came via credited case by case, plus a collection credit band on the catalog). Newest-first sort only; filters work with JS off; filtered/search URLs are noindex,follow like every other catalog.
 - Permanent public refs `CASE-0001…` (never reused); the integer id stays the internal key. No publish dates are shown for curated cases.

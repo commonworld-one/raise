@@ -22,7 +22,8 @@ describe('pages', () => {
       const r = await dget(p);
       expect(r.status).toBe(200);
       const t = await r.text();
-      expect(t).toContain(DEMO_BAR(`https://raise.commonworld.one${p}`));
+      // Demo-only cards (/r/NNNN) have no twin on the product (404 there), so their live-product link is the product RAISEs list.
+      expect(t).toContain(DEMO_BAR(p.startsWith('/r/') ? 'https://raise.commonworld.one/raises' : `https://raise.commonworld.one${p}`));
     });
   }
   it('demo /connect -> 301 the product Connect page (Connect lives on the product only)', async () => {
