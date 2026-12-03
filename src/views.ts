@@ -59,10 +59,11 @@ export const demoHome = (ctx: Ctx): string => (ctx.demo ? '/demo' : `${demoSite(
 /** "Connect your Muse" lives on the product only; links to it from the demo host go there. */
 export const connectHref = (ctx: Ctx): string => (ctx.demo ? productUrl(ctx.env, '/connect') : `${ctx.base}/connect`);
 /** Thin bar on every demo page. "Open the live product" keeps the path: demo /raises -> product /raises. */
-/** The same page on the product. /demo and the demo-only cards (/r/NNNN, .json/.md twins) have no twin there
- *  (a demo id is absent from the product DB, so the product answers 404), so they map to the product home. */
-const DEMO_ONLY_PATH = /^\/(demo|r\/\d{1,9}(\.json|\.md)?)$/;
-const liveUrl = (ctx: Ctx): string => (DEMO_ONLY_PATH.test(ctx.path) ? productUrl(ctx.env, '/') : productUrl(ctx.env, ctx.path, ctx.search));
+/** The same page on the product. Demo-only cards (/r/NNNN, .json/.md twins) have no twin there (a demo id is absent
+ *  from the product DB, so the product answers 404), so they map to the product's RAISEs list. /demo maps to the product home. */
+const DEMO_ONLY_CARD = /^\/r\/\d{1,9}(\.json|\.md)?$/;
+const liveUrl = (ctx: Ctx): string =>
+  ctx.path === '/demo' ? productUrl(ctx.env, '/') : DEMO_ONLY_CARD.test(ctx.path) ? productUrl(ctx.env, '/raises') : productUrl(ctx.env, ctx.path, ctx.search);
 export const demoBar = (ctx: Ctx): string =>
   `<div class="demobar">Hackathon demo · <a href="/demo#play">▶ Play the story</a> · <a href="${esc(liveUrl(ctx))}">Open the live product ↗</a></div>`;
 

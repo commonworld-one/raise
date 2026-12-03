@@ -102,11 +102,11 @@ describe('demo bar and links', () => {
     expect(productUrl(env, '/raises', '?sort=top')).toBe(`${PROD}/raises?sort=top`);
   });
 
-  it('demo-only cards (/r/NNNN) have no twin on the product, so "Open the live product" goes to the product home, never to a 404', async () => {
+  it('demo-only cards (/r/NNNN) have no twin on the product, so "Open the live product" goes to the product RAISEs list, never to a 404', async () => {
     for (const p of ['/r/0418', '/r/0421', '/r/0098']) {
       const t = await (await dget(p)).text();
-      expect(t).toContain(`<a href="${PROD}/">Open the live product ↗</a>`);
-      expect(t).toContain(`<a href="${PROD}/">Live product ↗</a>`);
+      expect(t).toContain(`<a href="${PROD}/raises">Open the live product ↗</a>`);
+      expect(t).toContain(`<a href="${PROD}/raises">Live product ↗</a>`);
       expect(hrefs(t)).not.toContain(`${PROD}${p}`);
       expect((await get(p)).status).toBe(404); // why: a demo id is absent from the product DB
     }
@@ -122,7 +122,7 @@ describe('demo bar and links', () => {
       const links = hrefs(t);
       expect(links.filter((h) => h.startsWith('/demo')).every((h) => h === '/demo' || h === '/demo#play')).toBe(true);
       // Links to the product: the demo bar and footer "live product" links (same path), "Connect" and "For agents (MCP)" (product only).
-      const live = (p.startsWith('/r/') ? `${PROD}/` : PROD + p).replace(/&/g, '&amp;');
+      const live = (p.startsWith('/r/') ? `${PROD}/raises` : PROD + p).replace(/&/g, '&amp;');
       const toProd = links.filter((h) => h.startsWith(PROD));
       expect(toProd.filter((h) => h === live).length).toBe(2);
       for (const h of toProd) expect([live, `${PROD}/connect`, `${PROD}/mcp`]).toContain(h); // MCP lives on the product only
