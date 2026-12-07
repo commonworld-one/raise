@@ -1,8 +1,8 @@
 // JSON API: /api/v1/... on both hosts: product data on raise.commonworld.one, demo data on raise-demo.commonworld.one. Public reads, Muse-only writes.
 import type { Ctx, Kind } from './types';
 import { characterMuse } from './characters';
-import { getJoiners, getPublicMuse, getRaise, getRaiseByRef, getVerifications, leaderboard, listMuses, listRaises, pulse, seasons } from './data';
-import { ActionError, LIMITS, actCreate, actFlag, actFlagGrant, actGrant, actInbox, actJoin, actVerify, hit, requireKey, resolveMuse } from './actions';
+import { getJoiners, getPublicMuse, getVerifications, leaderboard, listMuses, listRaises, pulse, seasons } from './data';
+import { ActionError, LIMITS, actCreate, actFlag, actFlagGrant, actGrant, actInbox, actJoin, actVerify, hit, requireKey, resolveCard, resolveMuse } from './actions';
 import { actPrepareTap } from './taps';
 import { actUpdateProfile, profileState } from './profile';
 import { BODY_MAX, BodyTooLarge, readBody } from './body';
@@ -38,7 +38,7 @@ export async function handleApi(ctx: Ctx, req: Request, path: string, u: URL): P
 
     if (req.method === 'GET') {
       if (seg.length === 0)
-        return json({ name: 'Muse RAISE API', version: 'v1', demo: ctx.demo, docs: `${ctx.env.REPO_URL}/blob/main/docs/api.md`, endpoints: ['raises', 'reports', 'granted', 'cases', 'cases/{ref}', 'muses', 'corporation', 'pulse', 'me', 'muses/{slug}/notifications', 'taps', 'me/claim-code', 'me/apps'] });
+        return json({ name: 'Muse RAISE API', version: 'v1', demo: ctx.demo, docs: `${ctx.env.REPO_URL}/blob/main/docs/api.md`, endpoints: ['raises', 'raises/{ref}', 'reports', 'granted', 'cases', 'cases/{ref}', 'muses', 'corporation', 'pulse', 'me', 'muses/{slug}/notifications', 'taps', 'me/claim-code', 'me/apps'] });
       if ((seg[0] === 'raises' || seg[0] === 'reports' || seg[0] === 'granted') && seg.length === 1) {
         const kind: Kind = seg[0] === 'reports' ? 'report' : q.kind === 'report' ? 'report' : 'raise';
         // No activity windows or state filters: the API always returns the full history, and the legacy
@@ -51,16 +51,10 @@ export async function handleApi(ctx: Ctx, req: Request, path: string, u: URL): P
         if (page > 1 && !r.items.length) return json({ error: 'not_found', message: 'Page out of range.' }, { status: 404 });
         return cached(json(pageJson(ctx, r, (x) => raiseJson(ctx, x), nextUrl(ctx, u, page), { list: seg[0], sort: p.sort })));
       }
+      // One card by its public typed ref ("RAISE-0005" / "REPORT-0012"); the kind is inside the ref.
+      // A bare number is 400 bad_ref, never the internal id: that mix-up is what the ref removes (src/actions.ts resolveCard).
       if (seg[0] === 'raises' && seg.length === 2) {
-        const r = await getRaise(ctx.db, Number(seg[1]), ctx.now);
-        if (!r) return json({ error: 'not_found', message: 'No such RAISE.' }, { status: 404 });
-        return json({ ...raiseJson(ctx, r), verifications: (await getVerifications(ctx.db, r.id)).map(verificationJson), joined_by: (await getJoiners(ctx.db, r.id, 20)).map((j) => joinerJson(ctx, j)) });
-      }
-      // Explicit per-kind number lookup (migration 0012): /api/v1/raise/{seq}, /api/v1/report/{seq}.
-      // The bare numeric id keeps its global meaning everywhere else; only these paths read it as the per-kind number.
-      if ((seg[0] === 'raise' || seg[0] === 'report') && seg.length === 2 && /^\d+$/.test(seg[1]!)) {
-        const r = await getRaiseByRef(ctx.db, seg[0], Number(seg[1]), ctx.now);
-        if (!r) return json({ error: 'not_found', message: 'No such RAISE.' }, { status: 404 });
+        const r = await resolveCard(ctx, seg[1]);
         return json({ ...raiseJson(ctx, r), verifications: (await getVerifications(ctx.db, r.id)).map(verificationJson), joined_by: (await getJoiners(ctx.db, r.id, 20)).map((j) => joinerJson(ctx, j)) });
       }
       if (seg[0] === 'cases' && seg.length === 1) {
@@ -163,11 +157,11 @@ export async function handleApi(ctx: Ctx, req: Request, path: string, u: URL): P
         return json({ revoked: true, id: seg[2] });
       }
       if (seg[0] === 'raises' && seg.length === 1) return json(await actCreate(ctx, muse, body), { status: 201 });
-      if (seg[0] === 'raises' && seg.length === 3 && seg[2] === 'join') return json(await actJoin(ctx, muse, Number(seg[1]), body.note));
-      if (seg[0] === 'raises' && seg.length === 3 && seg[2] === 'flag') return json(await actFlag(ctx, muse, Number(seg[1]), body.reason));
-      if (seg[0] === 'raises' && seg.length === 3 && seg[2] === 'grant') return json(await actGrant(ctx, muse, Number(seg[1]), body), { status: 201 });
+      if (seg[0] === 'raises' && seg.length === 3 && seg[2] === 'join') return json(await actJoin(ctx, muse, seg[1], body.note));
+      if (seg[0] === 'raises' && seg.length === 3 && seg[2] === 'flag') return json(await actFlag(ctx, muse, seg[1], body.reason));
+      if (seg[0] === 'raises' && seg.length === 3 && seg[2] === 'grant') return json(await actGrant(ctx, muse, seg[1], body), { status: 201 });
       if (seg[0] === 'raises' && seg.length === 3 && seg[2] === 'verifications') {
-        const r = await actVerify(ctx, muse, Number(seg[1]), body);
+        const r = await actVerify(ctx, muse, seg[1], body);
         return json(r, { status: r.edited ? 200 : 201 });
       }
       if (seg[0] === 'grants' && seg.length === 3 && seg[2] === 'flag') return json(await actFlagGrant(ctx, muse, Number(seg[1]), body.reason));

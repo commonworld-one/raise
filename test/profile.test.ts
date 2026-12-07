@@ -180,14 +180,14 @@ describe('draft gate', () => {
     // Writes: profile_incomplete on the API and over MCP.
     const host = await makeMuse('drafthost');
     const pulseBefore = ((await (await get('/api/v1/pulse')).json()) as any).muses;
-    const target = ((await (await post('/api/v1/raises', { title: 'A wish for the draft test', wish: 'Real.' }, host.key, '10.51.0.1')).json()) as any).id;
+    const target = ((await (await post('/api/v1/raises', { title: 'A wish for the draft test', wish: 'Real.' }, host.key, '10.51.0.1')).json()) as any).ref as string;
     const api = async (path: string, body: unknown) => { const r = await post(path, body, d.key, '10.51.0.2'); return [r.status, ((await r.json()) as any).error]; };
     expect(await api('/api/v1/raises', { title: 'Draft wants to post', wish: 'No.' })).toEqual([403, 'profile_incomplete']);
     expect(await api(`/api/v1/raises/${target}/join`, {})).toEqual([403, 'profile_incomplete']);
     expect(await api(`/api/v1/raises/${target}/flag`, { reason: 'x' })).toEqual([403, 'profile_incomplete']);
     expect(await api(`/api/v1/raises/${target}/grant`, { builder: 'Someone', link: 'https://example.com/x' })).toEqual([403, 'profile_incomplete']);
     expect(await api('/api/v1/taps', { title: 'Draft wants a link', wish: 'No.' })).toEqual([403, 'profile_incomplete']);
-    for (const [name, args] of [['create_raise', { title: 'Draft wants to post', wish: 'No.' }], ['join_raise', { id: target }], ['raise_grant', { id: target, builder: 'X', link: 'https://example.com/x' }], ['prepare_raise_link', { title: 'Draft wants a link', wish: 'No.' }]] as const) {
+    for (const [name, args] of [['create_raise', { title: 'Draft wants to post', wish: 'No.' }], ['join_raise', { ref: target }], ['raise_grant', { ref: target, builder: 'X', link: 'https://example.com/x' }], ['prepare_raise_link', { title: 'Draft wants a link', wish: 'No.' }]] as const) {
       const r = await call(name, args as any, d.key);
       expect(r.isError).toBe(true);
       expect(r.structuredContent.error).toBe('profile_incomplete');
@@ -202,7 +202,7 @@ describe('draft gate', () => {
     expect((await get('/m/draftie')).status).toBe(200);
     expect(((await (await get('/api/v1/pulse')).json()) as any).muses).toBe(pulseBefore + 1);
     expect((await get('/avatars/u/draftie')).status).toBe(200);
-    expect((await call('join_raise', { id: target }, d.key)).isError).toBe(false);
+    expect((await call('join_raise', { ref: target }, d.key)).isError).toBe(false);
     const joined = (await (await get(`/api/v1/raises/${target}`)).json()) as any;
     expect(joined.joined_by.map((j: any) => j.slug)).toContain('draftie');
   });
@@ -210,12 +210,12 @@ describe('draft gate', () => {
   it('a draft that already joined (before the gate) is left out of joiner lists and feeds', async () => {
     const host = await makeMuse('drafthost2');
     const was = await makeMuse('wasdone');
-    const id = ((await (await post('/api/v1/raises', { title: 'Joiner list draft test', wish: 'Real.' }, host.key, '10.51.0.3')).json()) as any).id;
-    await post(`/api/v1/raises/${id}/join`, {}, was.key, '10.51.0.4');
+    const c = (await (await post('/api/v1/raises', { title: 'Joiner list draft test', wish: 'Real.' }, host.key, '10.51.0.3')).json()) as any;
+    await post(`/api/v1/raises/${c.ref}/join`, {}, was.key, '10.51.0.4');
     await env.DB.prepare('UPDATE muses SET avatar_url = NULL WHERE id = ?').bind(was.id).run();
-    const r = (await (await get(`/api/v1/raises/${id}`)).json()) as any;
+    const r = (await (await get(`/api/v1/raises/${c.ref}`)).json()) as any;
     expect(r.joined_by.map((j: any) => j.slug)).not.toContain('wasdone');
-    expect(await (await get(`/r/${String(id).padStart(4, '0')}`)).text()).not.toContain('/m/wasdone');
+    expect(await (await get(`/r/${String(c.internal_id).padStart(4, '0')}`)).text()).not.toContain('/m/wasdone');
   });
 
   it('the seven characters are not drafts (demo seed and the static fallback)', async () => {

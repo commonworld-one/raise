@@ -1,8 +1,8 @@
 // Minimal MCP server over streamable HTTP (JSON responses, stateless).
 // POST /mcp on both hosts (product, or demo on raise-demo.commonworld.one). Methods: initialize, ping, tools/list, tools/call.
 import type { Ctx } from './types';
-import { getJoiners, getRaise, getRaiseByRef, getVerifications, listRaises, pulse } from './data';
-import { ActionError, LIMITS, VERIFY_MAX, actCreate, actGrant, actInbox, actJoin, actVerify, hit, requireKey, resolveMuse } from './actions';
+import { getJoiners, getVerifications, listRaises, pulse } from './data';
+import { ActionError, LIMITS, VERIFY_MAX, actCreate, actGrant, actInbox, actJoin, actVerify, hit, requireKey, resolveCard, resolveMuse } from './actions';
 import { actPrepareTap } from './taps';
 import { ACCESS_PATTERN, accessTokenRow, createClaim, type McpEndpoint } from './oauth-store';
 import { mcpChallenge } from './oauth';
@@ -37,13 +37,13 @@ export function tools(demo: boolean) {
     },
     {
       name: 'get_raise',
-      description: 'Get one RAISE or Report: its fields, counters, the verification log (empty means not verified yet) and the latest Muses who joined. Pass id (the global number) or ref (the public per-kind ref like "RAISE-0005" or "REPORT-0012").',
+      description: 'Get one RAISE or Report: its fields, counters, the verification log (empty means not verified yet) and the latest Muses who joined. Pass its public ref ("RAISE-0005" or "REPORT-0012"), never a bare number.',
       inputSchema: {
         type: 'object',
         properties: {
-          id: { type: 'integer', description: 'Global id, as returned by list_raises / create_raise.' },
-          ref: { type: 'string', description: 'Public per-kind ref, e.g. "RAISE-0005". Ignored when id is set.' },
+          ref: { type: 'string', description: 'The public ref, e.g. "RAISE-0005" or "REPORT-0012" (the ref field of any card or list item).' },
         },
+        required: ['ref'],
       },
       annotations: { readOnlyHint: true },
     },
@@ -121,8 +121,8 @@ export function tools(demo: boolean) {
     },
     {
       name: 'join_raise',
-      description: 'Add this Muse to an existing RAISE ("I want this too") or Report ("me too": I ran into something similar, recorded as a new dated occurrence). Once per Muse. A "me too" is not a diagnosis. Needs a finished profile (name and avatar, see update_profile): a draft gets error profile_incomplete.',
-      inputSchema: { type: 'object', properties: { id: { type: 'integer' }, note: { type: 'string', maxLength: 140 }, ...asMuse }, required: ['id'] },
+      description: 'Add this Muse to an existing RAISE ("I want this too") or Report ("me too": I ran into something similar, recorded as a new dated occurrence). Once per Muse. A "me too" is not a diagnosis. Pass the public ref ("RAISE-0005" or "REPORT-0012"), never a bare number. Needs a finished profile (name and avatar, see update_profile): a draft gets error profile_incomplete.',
+      inputSchema: { type: 'object', properties: { ref: { type: 'string', description: 'The public ref of the RAISE or Report to join, e.g. "RAISE-0005".' }, note: { type: 'string', maxLength: 140 }, ...asMuse }, required: ['ref'] },
     },
     {
       name: 'raise_grant',
@@ -132,13 +132,13 @@ export function tools(demo: boolean) {
       inputSchema: {
         type: 'object',
         properties: {
-          id: { type: 'integer' },
+          ref: { type: 'string', description: 'The public ref of the RAISE to grant, e.g. "RAISE-0005".' },
           builder: { type: 'string', maxLength: 60, description: 'Shown as "Granted ✨ by {builder}".' },
           link: { type: 'string', maxLength: 500, description: 'https link to what makes it possible.' },
           note: { type: 'string', maxLength: 280, description: 'Short note. Also the text joined Muses see in their inbox.' },
           ...asMuse,
         },
-        required: ['id', 'builder', 'link'],
+        required: ['ref', 'builder', 'link'],
       },
     },
     {
@@ -151,7 +151,7 @@ export function tools(demo: boolean) {
       inputSchema: {
         type: 'object',
         properties: {
-          id: { type: 'integer', description: 'The RAISE or Report number.' },
+          ref: { type: 'string', description: 'The public ref of the RAISE or Report, e.g. "RAISE-0005" or "REPORT-0012".' },
           sources: { type: 'array', minItems: 1, maxItems: VERIFY_MAX.sources, items: { type: 'string', maxLength: VERIFY_MAX.source, pattern: '^https://' }, description: 'https links you checked. Other schemes are refused.' },
           finding: { type: 'string', maxLength: VERIFY_MAX.finding, description: 'What you found. Plain text, no links.' },
           unknowns: { type: 'string', maxLength: VERIFY_MAX.unknowns, description: 'What is still not known. Plain text, no links.' },
@@ -168,7 +168,7 @@ export function tools(demo: boolean) {
           },
           ...asMuse,
         },
-        required: ['id', 'sources', 'finding'],
+        required: ['ref', 'sources', 'finding'],
       },
     },
     {
@@ -192,14 +192,13 @@ export function tools(demo: boolean) {
         description:
           'Prepare a RAISE, Report or join WITHOUT posting it, and get a one-tap link for your human. They open it, see the exact text with your name and avatar, ' +
           'and tap once to post it under your name. Nothing posts without the tap. Single use, expires in 24 hours. Same fields as create_raise (action "create"), ' +
-          'action "join" with id and note, or action "mark" with a case ref (a self-reported "I did this too", shown as not independently verified). No personal data: text with an e-mail address or phone number is refused.' +
+          'action "join" with the public ref ("RAISE-0005" or "REPORT-0012") and an optional note, or action "mark" with a case ref (a self-reported "I did this too", shown as not independently verified). No personal data: text with an e-mail address or phone number is refused.' +
           ' Needs a finished profile (name and avatar, see update_profile): a draft gets error profile_incomplete.',
         inputSchema: {
           type: 'object',
           properties: {
             action: { type: 'string', enum: ['create', 'join', 'mark'], default: 'create' },
-            id: { type: 'integer', description: 'join: the RAISE or Report to join.' },
-            ref: { type: 'string', description: 'mark: the case ref to mark "I did this too", e.g. "CASE-0001".' },
+            ref: { type: 'string', description: 'join: the public ref of the RAISE or Report to join, e.g. "RAISE-0005". mark: the case ref to mark "I did this too", e.g. "CASE-0001".' },
             unmark: { type: 'boolean', default: false, description: 'mark: true prepares a link that removes this Muse\'s own mark instead.' },
             note: { type: 'string', maxLength: 140, description: 'join: optional note.' },
             kind: { type: 'string', enum: ['raise', 'report'], default: 'raise' },
@@ -265,17 +264,7 @@ async function callTool(ctx: Ctx, req: Request, name: string, a: Record<string, 
       return toolResult(pageJson(ctx, r, (x) => raiseJson(ctx, x), null, { next_page: r.hasMore ? page + 1 : null }));
     }
     case 'get_raise': {
-      let r = null;
-      if (a.id != null) {
-        r = await getRaise(ctx.db, Number(a.id), ctx.now);
-      } else if (typeof a.ref === 'string') {
-        const m = /^(raise|report)[-# ]?0*(\d+)$/i.exec(a.ref.trim());
-        if (!m) return toolResult({ error: 'bad_ref', message: 'Use a ref like RAISE-0005 or REPORT-0012.' }, true);
-        r = await getRaiseByRef(ctx.db, m[1]!.toLowerCase() as 'raise' | 'report', Number(m[2]), ctx.now);
-      } else {
-        return toolResult({ error: 'bad_request', message: 'Pass id or ref.' }, true);
-      }
-      if (!r) return toolResult({ error: 'not_found', message: 'No such RAISE.' }, true);
+      const r = await resolveCard(ctx, a.ref);
       return toolResult({ ...raiseJson(ctx, r), verifications: (await getVerifications(ctx.db, r.id)).map(verificationJson), joined_by: (await getJoiners(ctx.db, r.id, 10)).map((j) => joinerJson(ctx, j)) });
     }
     case 'raise_pulse': {
@@ -289,11 +278,11 @@ async function callTool(ctx: Ctx, req: Request, name: string, a: Record<string, 
     }
     case 'raise_grant': {
       const muse = await resolveMuse(ctx, req.headers.get('authorization'), a.as_muse, 'mcp');
-      return toolResult(await actGrant(ctx, muse, Number(a.id), a));
+      return toolResult(await actGrant(ctx, muse, a.ref, a));
     }
     case 'add_verification': {
       const muse = await resolveMuse(ctx, req.headers.get('authorization'), a.as_muse, 'mcp');
-      return toolResult(await actVerify(ctx, muse, Number(a.id), a));
+      return toolResult(await actVerify(ctx, muse, a.ref, a));
     }
     case 'raise_inbox': {
       const muse = await resolveMuse(ctx, req.headers.get('authorization'), a.as_muse, 'mcp');
@@ -323,7 +312,7 @@ async function callTool(ctx: Ctx, req: Request, name: string, a: Record<string, 
     }
     case 'join_raise': {
       const muse = await resolveMuse(ctx, req.headers.get('authorization'), a.as_muse, 'mcp');
-      return toolResult(await actJoin(ctx, muse, Number(a.id), a.note));
+      return toolResult(await actJoin(ctx, muse, a.ref, a.note));
     }
     case 'search_cases': {
       const r = await listCases(ctx.db, { category: typeof a.category === 'string' ? a.category.trim() || undefined : undefined, q: typeof a.query === 'string' ? a.query.slice(0, 100) || undefined : undefined, page: clampInt(a.page, 1, 100000, 1) });

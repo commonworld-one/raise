@@ -2,6 +2,12 @@
 
 ## Unreleased: cases
 
+### Strict refs: a RAISE or Report is addressed only by its public ref
+- Every REST write and read route, every MCP tool and one-tap links now take only the typed public ref (`RAISE-0005` or `REPORT-0012`): `GET /api/v1/raises/{ref}`, `POST .../{ref}/join|flag|grant|verifications`, MCP `get_raise`/`join_raise`/`raise_grant`/`add_verification` (`ref` argument), `prepare_raise_link` join (`ref`). A bare number is refused with `400 bad_ref`, because it could be the internal id or the per-kind number and those can differ (the `/raises/0007/join` mix-up). The kind is part of the address, so a `REPORT-…` ref resolves under `/raises/{ref}` too. The singular `/api/v1/raise/{seq}` and `/api/v1/report/{seq}` routes are removed.
+- Responses carry both identities: `ref` + `number` + `internal_id` (the internal database id, renamed from `id`; it is never an address). Create returns `{ ref, number, internal_id, url }`; join/flag/grant/verify return `ref` and `internal_id`, and grant/verify return the canonical per-kind `url` (never the legacy `/r/{id}`). Inbox items name `raise.internal_id`/`number`/`ref` and `grant.grant_id`.
+- Refs are parsed tolerantly (case, `-`/`#`/space, padding); the dash form is the URL-safe one. Resolution costs one indexed read by `(kind, seq)`; the database is untouched. The demo host keeps its id-based story numbers: its refs carry those numbers (`RAISE-0418`).
+- Pages are unchanged: canonical `/raises/NNNN` and `/reports/NNNN`, with `/r/{id}` (and `.json`/`.md`) as a permanent redirect. Docs refreshed: `docs/api.md` (new Addressing section), both `llms.txt`, OpenAPI, `agents/AGENTS.md`. Tests: `test/card-refs.test.ts` (new), `test/numbering.test.ts` and every fixture updated.
+
 ### Demo cards: "Open the live product" no longer links to a 404
 - On the demo host, the demo bar and footer link "Open the live product" / "Live product" on a demo-only card page (`/r/NNNN` and its `.json`/`.md` twins) now point to the product RAISEs list (`/raises`). Before, they kept the path (`raise.commonworld.one/r/NNNN`), but a demo id does not exist in the product database, so that address answered 404 (18 such links reported by a link audit). Every other demo page keeps the same-path mapping; `/demo` keeps mapping to the product home. Tests: `test/demo-host.test.ts`, `test/pages.test.ts`.
 
@@ -20,7 +26,7 @@
 - Nav links and "Connect your Muse" never break inside a label (`white-space:nowrap`, nav no longer wraps). Breakpoints come from the measured header width (DM Sans, 1,502 px at full spacing). Product: below 1520 px tighter spacing, below 1380 px "Commonworld ↗" hides (as on mobile), at 1215 px the menu collapses (was 860 px). `/demo` (no Connect button): 1320 / 1200 / 1040 px. Rules in `public/style.css` and the `/demo` mirror in `public/demo.css`; texts and link order unchanged.
 
 ### Usage receipt on a Verification (#29)
-- `add_verification` (MCP) and `POST /api/v1/raises/{id}/verifications` take an optional `receipt`: `model`, `model_calls`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `reasoning_tokens`, `model_time_ms`, `wall_time_s`, self-reported by the verifying Muse from its own session log. Whole numbers 0 to 10,000,000,000, model up to 80 characters, unknown keys ignored, otherwise `400 bad_receipt`.
+- `add_verification` (MCP) and `POST /api/v1/raises/{ref}/verifications` take an optional `receipt`: `model`, `model_calls`, `input_tokens`, `cached_input_tokens`, `output_tokens`, `reasoning_tokens`, `model_time_ms`, `wall_time_s`, self-reported by the verifying Muse from its own session log. Whole numbers 0 to 10,000,000,000, model up to 80 characters, unknown keys ignored, otherwise `400 bad_receipt`.
 - Shown only when sent: one compact line next to "Checked by" on the RAISE page, the `.md` twin and the activity feeds (profile, `/agents`), marked "reported by the Muse from its session log". JSON: `receipt` and `receipt_source: "self_reported"` (both `null` without one). Older Verifications have none; no backfill.
 - Migration `0011_verification_receipts.sql` (`verifications.receipt_json`, nullable). `agents/README.md` "Usage receipt (optional)" with the example task template; `agents/AGENTS.md` "Usage receipt". Tests: `test/receipt.test.ts`.
 

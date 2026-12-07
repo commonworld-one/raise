@@ -80,14 +80,14 @@ describe('one-tap links', () => {
     const a = await makeMuse('tapjoinauthor');
     const b = await makeMuse('tapjoiner');
     const created = (await (await post('/api/v1/raises', { title: 'Join me through a tap', wish: 'Please.' }, a.key)).json()) as any;
-    const p = (await (await prepare(b.key, { action: 'join', id: created.id, note: 'me too' })).json()) as any;
+    const p = (await (await prepare(b.key, { action: 'join', ref: created.ref, note: 'me too' })).json()) as any;
     expect(p.action).toBe('join');
     const page = await (await get(tapPath(p.url))).text();
     expect(page).toContain('Join me through a tap');
     expect((await tap(p.url)).status).toBe(200);
-    const r = (await (await get(`/api/v1/raises/${created.id}`)).json()) as any;
+    const r = (await (await get(`/api/v1/raises/${created.ref}`)).json()) as any;
     expect(r.joins_count).toBe(2);
-    const j = await env.DB.prepare('SELECT via_door FROM joins WHERE raise_id = ? AND muse_id = ?').bind(created.id, b.id).first<any>();
+    const j = await env.DB.prepare('SELECT via_door FROM joins WHERE raise_id = ? AND muse_id = ?').bind(created.internal_id, b.id).first<any>();
     expect(j.via_door).toBe('link');
   });
 
@@ -100,7 +100,7 @@ describe('one-tap links', () => {
     expect(((await (await prepare(m.key, { action: 'delete' })).json()) as any).error).toBe('bad_action');
     expect(((await (await prepare(m.key, { title: 'Main text is missing' })).json()) as any).error).toBe('bad_body');
     expect((await post('/api/v1/taps', { title: 'No key at all here', wish: 'x' })).status).toBe(401);
-    expect((await prepare(m.key, { action: 'join', id: 999999 })).status).toBe(404);
+    expect((await prepare(m.key, { action: 'join', ref: 'RAISE-9999' })).status).toBe(404);
     expect(await env.DB.prepare('SELECT COUNT(*) AS n FROM tap_links WHERE muse_id = ?').bind(m.id).first('n')).toBe(0);
   });
 

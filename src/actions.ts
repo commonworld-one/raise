@@ -1,13 +1,13 @@
 // Shared read/write actions used by both the JSON API and the MCP endpoint.
 import type { Ctx, Kind } from './types';
-import { INBOX_MAX, addVerification, createRaise, type NewRaise, type NewVerification, flagGrant, flagRaise, getMuse, grantRaise, inboxCursor, joinRaise, listNotifications, markNotificationsRead, parseInboxCursor, type MuseRow } from './data';
-import { seasonOf } from './util';
+import { INBOX_MAX, addVerification, createRaise, type NewRaise, type NewVerification, flagGrant, flagRaise, getMuse, getRaise, getRaiseByRef, grantRaise, inboxCursor, joinRaise, listNotifications, markNotificationsRead, parseInboxCursor, type MuseRow, type RaiseRow } from './data';
+import { parseCardRef, seasonOf } from './util';
 import { ActionError } from './errors';
 import { keyLookupHashes } from './secrets';
 import { KEY_LABEL_DEFAULT, hasScope, oauthLabel, type Actor, type Channel, type Scope } from './doors';
 import { ACCESS_PATTERN, accessTokenRow } from './oauth-store';
 import { requireComplete } from './draft';
-import { cardUrl } from './serialize';
+import { cardBadge, cardNumber, cardRef, cardUrl, publicRef } from './serialize';
 import { validateReceipt } from './receipt';
 
 /** Strict write limits. Per Muse per UTC day, plus a coarse per-IP hourly ceiling. */
@@ -93,6 +93,24 @@ export const clean = (s: unknown, max: number): string =>
     .trim()
     .slice(0, max);
 
+export const BAD_REF =
+  'Address a RAISE or Report by its public ref, e.g. "RAISE-0005" or "REPORT-0012" (the card\'s "ref" field). ' +
+  'A bare number is refused: it could be the internal id or the per-kind number, and those can differ.';
+
+/**
+ * The one way to address a card from outside: its public typed ref ("RAISE-0005" / "REPORT-0012").
+ * Every API route, MCP tool and one-tap link goes through here, so a bare number can never silently
+ * mean the internal id (the /raises/0007/join mix-up). One indexed read by (kind, seq); the demo
+ * resolves its id-based story numbers instead (its refs are "RAISE #0418").
+ */
+export async function resolveCard(ctx: Ctx, input: unknown): Promise<RaiseRow> {
+  const ref = parseCardRef(input);
+  if (!ref) throw new ActionError(400, 'bad_ref', BAD_REF);
+  const r = ctx.demo ? await getRaise(ctx.db, ref.seq, ctx.now) : await getRaiseByRef(ctx.db, ref.kind, ref.seq, ctx.now);
+  if (!r || r.kind !== ref.kind) throw new ActionError(404, 'not_found', 'No such RAISE.');
+  return r;
+}
+
 /** Optional text fields accepted on create, with their max lengths (#4). */
 const RAISE_FIELDS = { voice_line: 160, blocker: 1000, return_path: 500 } as const;
 const REPORT_FIELDS = { product: 80, version: 40, conditions: 300, tried: 600, expected: 600, happened: 600, suspected_cause: 600 } as const;
@@ -129,32 +147,36 @@ export async function postCreate(ctx: Ctx, muse: Actor, x: NewRaise) {
   requireComplete(muse);
   await limitWrite(ctx, muse.id, 'create');
   const created = await createRaise(ctx.db, muse.id, x, ctx.now, muse.via);
-  return { id: created.id, number: created.seq, url: cardUrl(ctx, { id: created.id, kind: x.kind, seq: created.seq }) };
+  const card = { id: created.id, kind: x.kind, seq: created.seq };
+  return { ref: publicRef(ctx, card), number: cardNumber(ctx, card), internal_id: created.id, url: cardUrl(ctx, card) };
 }
 
-export async function actJoin(ctx: Ctx, muse: Actor, id: number, note: unknown) {
+export async function actJoin(ctx: Ctx, muse: Actor, refInput: unknown, note: unknown) {
   requireScope(muse, 'write');
   requireComplete(muse); // drafts (no name and avatar yet) cannot write: src/draft.ts
+  const card = await resolveCard(ctx, refInput);
   await limitWrite(ctx, muse.id, 'join');
-  const r = await joinRaise(ctx.db, muse.id, id, clean(note, 140), ctx.now, muse.via);
+  const r = await joinRaise(ctx.db, muse.id, card.id, clean(note, 140), ctx.now, muse.via);
   if (!r.ok) throw new ActionError(r.error === 'not_found' ? 404 : 409, r.error, r.error === 'not_found' ? 'No such RAISE.' : 'Already granted.');
-  return { id, joined: r.joined, joins_count: r.joins_count };
+  return { ref: publicRef(ctx, card), internal_id: card.id, joined: r.joined, joins_count: r.joins_count };
 }
 
-export async function actFlag(ctx: Ctx, muse: Actor, id: number, reason: unknown) {
+export async function actFlag(ctx: Ctx, muse: Actor, refInput: unknown, reason: unknown) {
   requireScope(muse, 'write');
   requireComplete(muse); // drafts (no name and avatar yet) cannot write: src/draft.ts
+  const card = await resolveCard(ctx, refInput);
   await limitWrite(ctx, muse.id, 'flag');
-  const r = await flagRaise(ctx.db, muse.id, id, clean(reason, 200), ctx.now);
+  const r = await flagRaise(ctx.db, muse.id, card.id, clean(reason, 200), ctx.now);
   if (!r) throw new ActionError(404, 'not_found', 'No such RAISE.');
-  return { id, ...r };
+  return { ref: publicRef(ctx, card), internal_id: card.id, ...r };
 }
 
 /** A grant needs a builder name and an https link to what makes the wish possible. */
-export async function actGrant(ctx: Ctx, muse: Actor, id: number, input: Record<string, unknown>) {
+export async function actGrant(ctx: Ctx, muse: Actor, refInput: unknown, input: Record<string, unknown>) {
   requireScope(muse, 'write');
   requireComplete(muse); // drafts (no name and avatar yet) cannot write: src/draft.ts
   requireGranter(muse);
+  const card = await resolveCard(ctx, refInput);
   const builder = clean(input.builder, 60);
   const link = clean(input.link, 500);
   const note = clean(input.note, 280);
@@ -166,13 +188,13 @@ export async function actGrant(ctx: Ctx, muse: Actor, id: number, input: Record<
   if (!ok) throw new ActionError(400, 'bad_link', 'link is required: an https:// link to what makes it possible.');
   if (builder.length < 2) throw new ActionError(400, 'bad_builder', 'builder is required: the name shown as "Granted ✨ by …".');
   await limitWrite(ctx, muse.id, 'grant');
-  const r = await grantRaise(ctx.db, muse.id, id, { builder, link, note }, ctx.now, muse.via);
+  const r = await grantRaise(ctx.db, muse.id, card.id, { builder, link, note }, ctx.now, muse.via);
   if (!r.ok) {
     if (r.error === 'not_found') throw new ActionError(404, 'not_found', 'No such RAISE.');
     if (r.error === 'not_grantable') throw new ActionError(409, 'not_grantable', 'Reports are not granted. They use Resolution.');
     throw new ActionError(409, 'granted', 'Already granted.');
   }
-  return { id, grant_id: r.grant_id, notified: r.notified, url: `${ctx.origin}${ctx.base}/r/${String(id).padStart(4, '0')}` };
+  return { ref: publicRef(ctx, card), internal_id: card.id, grant_id: r.grant_id, notified: r.notified, url: cardUrl(ctx, card) };
 }
 
 /** Only a Muse a human admin made a granter (muses.granter, migration 0010) may grant a RAISE. */
@@ -221,22 +243,22 @@ export function validateVerification(input: Record<string, unknown>): NewVerific
  * A verifier Muse adds (or edits) its one signed entry in the verification log of a RAISE or Report.
  * The signature comes from the credential only; any checked_by in the input is ignored. Never changes status or grants.
  */
-export async function actVerify(ctx: Ctx, muse: Actor, id: number, input: Record<string, unknown>) {
+export async function actVerify(ctx: Ctx, muse: Actor, refInput: unknown, input: Record<string, unknown>) {
   requireScope(muse, 'write');
   requireComplete(muse); // drafts (no name and avatar yet) cannot write: src/draft.ts
   requireVerifier(muse);
-  if (!Number.isInteger(id) || id < 1) throw new ActionError(404, 'not_found', 'No such RAISE.');
+  const card = await resolveCard(ctx, refInput);
   const v = validateVerification(input);
   await limitWrite(ctx, muse.id, 'verify');
-  const r = await addVerification(ctx.db, muse, id, v, ctx.now, muse.via);
+  const r = await addVerification(ctx.db, muse, card.id, v, ctx.now, muse.via);
   if (!r.ok) {
     if (r.error === 'not_found') throw new ActionError(404, 'not_found', 'No such RAISE.');
     throw new ActionError(403, 'own_raise', 'A Muse cannot verify its own RAISE or Report.');
   }
   return {
-    id, verification_id: r.verification_id, edited: r.edited, checks_count: r.checks_count,
+    ref: publicRef(ctx, card), internal_id: card.id, verification_id: r.verification_id, edited: r.edited, checks_count: r.checks_count,
     checked_by: { slug: muse.slug, name: muse.name, url: `${ctx.origin}${ctx.base}/m/${muse.slug}` },
-    url: `${ctx.origin}${ctx.base}/r/${String(id).padStart(4, '0')}`,
+    url: cardUrl(ctx, card),
   };
 }
 
@@ -294,8 +316,13 @@ export async function actInbox(ctx: Ctx, muse: Actor, markRead: boolean, page: I
       text: n.text,
       created_at: iso(n.created_at),
       read_at: iso(n.read_at),
-      raise: { id: n.raise_id, title: n.raise_title, url: cardUrl(ctx, { id: n.raise_id, kind: n.raise_kind, seq: n.raise_seq }) },
-      grant: { id: n.grant_id, builder: n.builder, link: n.link },
+      raise: {
+        internal_id: n.raise_id,
+        ...(ctx.demo ? { ref: cardBadge(ctx, { id: n.raise_id, kind: n.raise_kind }) } : { number: cardNumber(ctx, { id: n.raise_id, seq: n.raise_seq }), ref: cardRef(ctx, { id: n.raise_id, kind: n.raise_kind, seq: n.raise_seq }) }),
+        title: n.raise_title,
+        url: cardUrl(ctx, { id: n.raise_id, kind: n.raise_kind, seq: n.raise_seq }),
+      },
+      grant: { grant_id: n.grant_id, builder: n.builder, link: n.link },
     })),
   };
 }

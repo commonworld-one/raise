@@ -26,7 +26,7 @@ describe('separate numbering (product)', () => {
     expect(r3.number).toBe(3); // a report does not consume a RAISE number
     expect(r1.url).toBe(`${BASE}/raises/0001`);
     expect(p1.url).toBe(`${BASE}/reports/0001`);
-    expect(r1.id).not.toBe(r2.id); // internal ids stay distinct and global
+    expect(r1.internal_id).not.toBe(r2.internal_id); // internal ids stay distinct and global
   });
 
   it('card pages live at /raises/NNNN and /reports/NNNN; badge matches the address; /r/{id} redirects permanently', async () => {
@@ -48,9 +48,9 @@ describe('separate numbering (product)', () => {
     // Same number, different kind: different cards, no collision.
     const twin = (await (await get(`/raises/${pN}.json`)).json()) as any;
     expect(twin.kind).toBe('raise');
-    expect(twin.id).not.toBe(p.id);
+    expect(twin.internal_id).not.toBe(p.internal_id);
     const rj = (await (await get(`/reports/${pN}.json`)).json()) as any;
-    expect(rj.id).toBe(p.id);
+    expect(rj.internal_id).toBe(p.internal_id);
     expect(rj.number).toBe(p.number);
     expect(rj.ref).toBe(`REPORT-${pN}`);
     expect(rj.url).toBe(`${BASE}/reports/${pN}`);
@@ -61,47 +61,63 @@ describe('separate numbering (product)', () => {
     expect(unpadded.headers.get('location')).toBe(`${BASE}/raises/${cN}`);
 
     // The short id link keeps working as a permanent redirect.
-    const legacy = await get(`/r/${pad4(c.id)}`, { redirect: 'manual' });
+    const legacy = await get(`/r/${pad4(c.internal_id)}`, { redirect: 'manual' });
     expect(legacy.status).toBe(301);
     expect(legacy.headers.get('location')).toBe(`${BASE}/raises/${cN}`);
 
     // The old redirect meaning is gone: /raises/{global id of the report} is not the report.
-    expect((await get(`/raises/${p.id}`)).status).toBe(404);
+    expect((await get(`/raises/${p.internal_id}`)).status).toBe(404);
     // Numbers past the end are 404.
     expect((await get('/raises/9999')).status).toBe(404);
     expect((await get(`/reports/${p.number + 100}`)).status).toBe(404);
   });
 
-  it('API: bare id keeps its global meaning; per-kind number is explicit only on /raise/{seq} and /report/{seq}', async () => {
+  it('API: only the typed ref addresses a card; a bare number is refused with bad_ref', async () => {
     const m = await makeMuse('numapi');
     const c = (await (await post('/api/v1/raises', { title: 'Numbering api raise', wish: 'w' }, m.key)).json()) as any;
     const p = (await (await post('/api/v1/raises', { kind: 'report', title: 'Numbering api report', observation: 'o' }, m.key)).json()) as any;
 
-    // Global id path: the report (id 2) is read as the object with id 2, not "number 2".
-    const byId = (await (await get(`/api/v1/raises/${p.id}`)).json()) as any;
-    expect(byId.id).toBe(p.id);
-    expect(byId.kind).toBe('report');
-
-    // Per-kind paths.
-    const raiseN = (await (await get(`/api/v1/raise/${c.number}`)).json()) as any;
-    expect(raiseN.id).toBe(c.id);
+    // Typed ref: the kind is inside the address.
+    const raiseN = (await (await get(`/api/v1/raises/${c.ref}`)).json()) as any;
+    expect(raiseN.internal_id).toBe(c.internal_id);
     expect(raiseN.number).toBe(c.number);
     expect(raiseN.ref).toBe(`RAISE-${pad4(c.number)}`);
-    const reportN = (await (await get(`/api/v1/report/${p.number}`)).json()) as any;
-    expect(reportN.id).toBe(p.id);
+    // A REPORT ref resolves even under /raises/{ref}: the ref carries the kind.
+    const reportN = (await (await get(`/api/v1/raises/REPORT-${pad4(p.number)}`)).json()) as any;
+    expect(reportN.internal_id).toBe(p.internal_id);
     expect(reportN.ref).toBe(`REPORT-${pad4(p.number)}`);
-    expect((await get(`/api/v1/raise/${c.number + 100}`)).status).toBe(404); // no such RAISE number
+    // Case- and padding-tolerant; the dash form is the URL-safe one.
+    expect((await get(`/api/v1/raises/raise-${c.number}`)).status).toBe(200);
+
+    // A bare number, whether or not it matches an internal id, is refused with a clear error.
+    for (const bare of [`${c.internal_id}`, `${c.number}`, '7']) {
+      const r = await get(`/api/v1/raises/${bare}`);
+      expect(r.status).toBe(400);
+      expect(((await r.json()) as any).error).toBe('bad_ref');
+    }
+    const bad = await get('/api/v1/raises/nonsense');
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as any).error).toBe('bad_ref');
+    expect((await get(`/api/v1/raises/RAISE-${pad4(c.number + 100)}`)).status).toBe(404); // no such RAISE number
+
+    // The singular per-kind routes are gone.
+    expect((await get(`/api/v1/raise/${c.number}`)).status).toBe(404);
+    expect((await get(`/api/v1/report/${p.number}`)).status).toBe(404);
   });
 
-  it('MCP get_raise takes ref alongside the unchanged id', async () => {
+  it('MCP get_raise takes only the typed ref', async () => {
     const m = await makeMuse('nummcp');
     const c = (await (await post('/api/v1/raises', { title: 'Numbering mcp raise', wish: 'w' }, m.key)).json()) as any;
     const byRef = (await (await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_raise', arguments: { ref: `RAISE-${pad4(c.number)}` } } })).json()) as any;
     expect(byRef.result.isError).toBe(false);
-    expect(byRef.result.structuredContent.id).toBe(c.id);
-    const byId = (await (await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_raise', arguments: { id: c.id } } })).json()) as any;
-    expect(byId.result.structuredContent.id).toBe(c.id);
-    const bad = (await (await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_raise', arguments: { ref: 'nonsense' } } })).json()) as any;
+    expect(byRef.result.structuredContent.internal_id).toBe(c.internal_id);
+    // The internal id is not an address anymore.
+    const byId = (await (await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'get_raise', arguments: { id: c.internal_id } } })).json()) as any;
+    expect(byId.result.isError).toBe(true);
+    const bare = (await (await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_raise', arguments: { ref: `${c.number}` } } })).json()) as any;
+    expect(bare.result.isError).toBe(true);
+    expect(bare.result.structuredContent.error).toBe('bad_ref');
+    const bad = (await (await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'get_raise', arguments: { ref: 'nonsense' } } })).json()) as any;
     expect(bad.result.isError).toBe(true);
   });
 });
@@ -138,7 +154,7 @@ describe('legacy JSON redirect keeps CORS', () => {
     const m = await makeMuse('corslegacy');
     const c = (await (await post('/api/v1/raises', { title: 'CORS legacy redirect raise', wish: 'w' }, m.key)).json()) as any;
     const cN = pad4(c.number);
-    const legacy = await get(`/r/${pad4(c.id)}.json`, { redirect: 'manual' });
+    const legacy = await get(`/r/${pad4(c.internal_id)}.json`, { redirect: 'manual' });
     expect(legacy.status).toBe(301);
     expect(legacy.headers.get('location')).toBe(`${BASE}/raises/${cN}.json`);
     expect(legacy.headers.get('access-control-allow-origin')).toBe('*');
@@ -146,7 +162,7 @@ describe('legacy JSON redirect keeps CORS', () => {
     expect(unpadded.status).toBe(301);
     expect(unpadded.headers.get('access-control-allow-origin')).toBe('*');
     // HTML redirects stay header-free, and the canonical JSON endpoint still serves the header directly.
-    const html = await get(`/r/${pad4(c.id)}`, { redirect: 'manual' });
+    const html = await get(`/r/${pad4(c.internal_id)}`, { redirect: 'manual' });
     expect(html.headers.get('access-control-allow-origin')).toBeNull();
     const direct = await get(`/raises/${cN}.json`);
     expect(direct.headers.get('access-control-allow-origin')).toBe('*');

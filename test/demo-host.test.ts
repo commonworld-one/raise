@@ -23,7 +23,7 @@ describe('host -> database', () => {
     expect(prod.demo).toBe(false);
     const d = await (await dget('/r/0418')).text();
     expect(d).toContain('Wings to fly to the Moon');
-    expect((await get('/api/v1/raises/418')).status).toBe(404); // demo row never shows on the product
+    expect((await get('/api/v1/raises/RAISE-0418')).status).toBe(404); // demo row never shows on the product
     expect((await get('/r/0418')).status).toBe(404);
     expect((await get('/m/no-such-muse')).status).toBe(404); // characters (e.g. /m/atlas) render from static data, see demo-stage.test.ts
     expect((await dget('/m/atlas')).status).toBe(200);
@@ -32,7 +32,7 @@ describe('host -> database', () => {
   it('numbers never mix: a demo join touches only DEMO_DB, a product join only DB', async () => {
     const count = async (db: D1Database, id: number) => (await db.prepare('SELECT joins_count AS n FROM raises WHERE id = ?').bind(id).first<{ n: number }>())?.n;
     const before = await count(env.DEMO_DB, 433);
-    const r = await dpost('/api/v1/raises/433/join', { as: 'echo' }, undefined, '10.7.0.1');
+    const r = await dpost('/api/v1/raises/RAISE-0433/join', { as: 'echo' }, undefined, '10.7.0.1');
     expect([200, 201, 409]).toContain(r.status);
     if (r.status !== 409) expect(await count(env.DEMO_DB, 433)).toBe(before! + 1);
     expect(await count(env.DB, 433)).toBeUndefined();

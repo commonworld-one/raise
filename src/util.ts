@@ -1,3 +1,5 @@
+import type { Kind } from './types';
+
 export const PER_PAGE = 50;
 export const DAY_MS = 86_400_000;
 /** Activity window (#2): a Report is Active when an occurrence was reported within it, else Quiet. Time never changes Resolution. */
@@ -20,6 +22,21 @@ export const esc = (s: unknown): string =>
 
 export const fmt = (n: number): string => Math.round(n).toLocaleString('en-US');
 export const pad = (n: number): string => String(n).padStart(4, '0');
+
+/**
+ * The public typed ref of a RAISE or Report, e.g. "RAISE-0005" or "REPORT-0012" (the kind is inside,
+ * so one ref can never name two cards). Tolerant on input: case, "-"/"#"/space and zero padding vary.
+ * A bare number returns null on purpose: it could be the internal id or the per-kind number, and that
+ * exact mix-up is what the ref removes. Callers answer 400 bad_ref.
+ */
+export const REF_PATTERN = /^(raise|report)[-# ]?0*(\d+)$/i;
+export function parseCardRef(input: unknown): { kind: Kind; seq: number } | null {
+  if (typeof input !== 'string') return null;
+  const m = REF_PATTERN.exec(input.trim());
+  if (!m) return null;
+  const seq = Number(m[2]);
+  return Number.isInteger(seq) && seq >= 1 ? { kind: m[1]!.toLowerCase() as Kind, seq } : null;
+}
 
 export const dayStr = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 export const seasonOf = (ms: number): string => new Date(ms).toISOString().slice(0, 7);

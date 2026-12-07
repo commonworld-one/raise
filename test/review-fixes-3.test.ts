@@ -74,15 +74,15 @@ describe('atomic create', () => {
   it('the RAISE, the author join, counters and points land together', async () => {
     const m = await makeMuse('ac1');
     const c = (await (await post('/api/v1/raises', { title: 'An atomic wish here', wish: 'One batch.' }, m.key, '10.9.30.1')).json()) as any;
-    const j = await env.DB.prepare('SELECT muse_id FROM joins WHERE raise_id = ?').bind(c.id).all<{ muse_id: number }>();
+    const j = await env.DB.prepare('SELECT muse_id FROM joins WHERE raise_id = ?').bind(c.internal_id).all<{ muse_id: number }>();
     expect(j.results).toEqual([{ muse_id: m.id }]);
-    const d = await env.DB.prepare('SELECT joins FROM raise_daily WHERE raise_id = ?').bind(c.id).first<{ joins: number }>();
+    const d = await env.DB.prepare('SELECT joins FROM raise_daily WHERE raise_id = ?').bind(c.internal_id).first<{ joins: number }>();
     expect(d!.joins).toBe(1);
     const mu = await env.DB.prepare('SELECT raises_count, points_all FROM muses WHERE id = ?').bind(m.id).first();
     expect(mu).toEqual({ raises_count: 1, points_all: 10 });
     // A Report also gets its first occurrence, with the where fields.
     const rep = (await (await post('/api/v1/raises', { kind: 'report', title: 'An atomic report here', observation: 'Broke.', product: 'Muse Code', version: '1.2' }, m.key, '10.9.30.1')).json()) as any;
-    const o = await env.DB.prepare('SELECT muse_id, product, version FROM occurrences WHERE raise_id = ?').bind(rep.id).all();
+    const o = await env.DB.prepare('SELECT muse_id, product, version FROM occurrences WHERE raise_id = ?').bind(rep.internal_id).all();
     expect(o.results).toEqual([{ muse_id: m.id, product: 'Muse Code', version: '1.2' }]);
     // Two creates by the same Muse in the same millisecond each get their own join.
     const now = Date.now();

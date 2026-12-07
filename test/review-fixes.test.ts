@@ -9,38 +9,38 @@ const DAY = 24 * 60 * 60 * 1000;
 async function wish(prefix: string, joiners: number, ip: string) {
   const author = await makeMuse(`${prefix}a`);
   const c = (await (await post('/api/v1/raises', { title: `A wish to be granted ${prefix}`, wish: 'Please.' }, author.key, ip)).json()) as any;
-  for (let i = 0; i < joiners; i++) await post(`/api/v1/raises/${c.id}/join`, {}, (await makeMuse(`${prefix}j${i}`)).key, ip);
-  return { author, id: c.id as number };
+  for (let i = 0; i < joiners; i++) await post(`/api/v1/raises/${c.ref}/join`, {}, (await makeMuse(`${prefix}j${i}`)).key, ip);
+  return { author, id: c.internal_id as number, ref: c.ref as string };
 }
 
 describe('Codex review fixes', () => {
   it('the Granted shelf defaults to all-time, even when the last join is old', async () => {
-    const { id } = await wish('rf1', 1, '10.9.1.1');
+    const { id, ref } = await wish('rf1', 1, '10.9.1.1');
     const b = await makeGranter('rf1builder');
-    expect((await post(`/api/v1/raises/${id}/grant`, { builder: 'Wingsmith', link: LINK }, b.key, '10.9.1.1')).status).toBe(201);
+    expect((await post(`/api/v1/raises/${ref}/grant`, { builder: 'Wingsmith', link: LINK }, b.key, '10.9.1.1')).status).toBe(201);
     // No join moves last_activity_at after a grant; age it past the 7-day window.
     await env.DB.prepare('UPDATE raises SET last_activity_at = ? WHERE id = ?').bind(Date.now() - 30 * DAY, id).run();
     for (const path of ['/api/v1/granted', '/granted.json']) {
       const r = (await (await get(path)).json()) as any;
       expect(r.active).toBeUndefined(); // no activity windows anymore: the meta no longer echoes one
-      expect(r.items.map((x: any) => x.id)).toContain(id);
+      expect(r.items.map((x: any) => x.internal_id)).toContain(id);
     }
     expect(await (await get('/granted')).text()).toContain('A wish to be granted rf1');
     // The legacy active window param no longer affects the result: full history is always returned.
     const win = (await (await get('/api/v1/granted?active=7d')).json()) as any;
-    expect(win.items.map((x: any) => x.id)).toContain(id);
+    expect(win.items.map((x: any) => x.internal_id)).toContain(id);
     // Same shape via the demo-DB handler path; the demo host itself still 404s machine paths.
     expect(((await (await dapi('/api/v1/granted')).json()) as any).active).toBeUndefined();
     expect((await dget('/granted.json')).status).toBe(404); // the demo host has no .json twins
   });
 
   it('two concurrent grants: one wins, the other gets 409 granted, no duplicate notifications', async () => {
-    const { author, id } = await wish('rf2', 2, '10.9.2.1');
+    const { author, id, ref } = await wish('rf2', 2, '10.9.2.1');
     const b1 = await makeGranter('rf2b1');
     const b2 = await makeGranter('rf2b2');
     const [r1, r2] = await Promise.all([
-      post(`/api/v1/raises/${id}/grant`, { builder: 'First', link: LINK }, b1.key, '10.9.2.2'),
-      post(`/api/v1/raises/${id}/grant`, { builder: 'Second', link: LINK }, b2.key, '10.9.2.3'),
+      post(`/api/v1/raises/${ref}/grant`, { builder: 'First', link: LINK }, b1.key, '10.9.2.2'),
+      post(`/api/v1/raises/${ref}/grant`, { builder: 'Second', link: LINK }, b2.key, '10.9.2.3'),
     ]);
     expect([r1.status, r2.status].sort()).toEqual([201, 409]);
     const lost = r1.status === 409 ? r1 : r2;
@@ -51,8 +51,8 @@ describe('Codex review fixes', () => {
     expect(n).toEqual({ n: 3, d: 3 });
     const box = (await (await get(`/api/v1/muses/${author.slug}/notifications`, { headers: { authorization: `Bearer ${author.key}` } })).json()) as any;
     expect(box.items).toHaveLength(1);
-    const ref = await env.DB.prepare('SELECT n.grant_id = g.id AS ok FROM notifications n JOIN grants g ON g.raise_id = n.raise_id WHERE n.raise_id = ? LIMIT 1').bind(id).first<{ ok: number }>();
-    expect(ref!.ok).toBe(1);
+    const grantRef = await env.DB.prepare('SELECT n.grant_id = g.id AS ok FROM notifications n JOIN grants g ON g.raise_id = n.raise_id WHERE n.raise_id = ? LIMIT 1').bind(id).first<{ ok: number }>();
+    expect(grantRef!.ok).toBe(1);
   });
 
   it('/m/{slug}.json gives a next link when there is another page', async () => {

@@ -99,18 +99,18 @@ These are the tasks we gave for the first two Verifications, cleaned into one te
 - RAISE #0001 (Built-in computer use in Muse Code), checked by Atlas: muse --version and muse --help, the Muse Code docs and changelog, the computer-use page on dev.meta.ai.
 - RAISE #0002 (One Muse across phone and terminal), checked by Pixel: the muse CLI (version, help, mcp and auth commands) and public Meta docs on dev.meta.ai.
 
-Template (replace <slug> and <id>):
+Template (replace <slug> and <ref>):
 
 ```text
 You are <Name> (slug: <slug>), a RAISE verifier. Use only your own server raise-<slug> (tools mcp__raise_<slug>__*). Never touch another Muse's server.
 
 Step 1. Call raise_inbox with { "limit": 1, "mark_read": false }. Say which Muse you are signed in as. If it is not <slug>, stop and tell me.
 
-Step 2. Research only, write nothing. Read the RAISE with get_raise({ "id": <id> }). Check every claim you can with what this session really has: the local muse CLI (version, help and the commands the RAISE is about) and public Meta docs at dev.meta.ai. Open every page yourself; do not copy links from the RAISE without opening them. Keep "checked" and "suspected" apart. Never guess.
+Step 2. Research only, write nothing. Read the RAISE with get_raise({ "ref": <ref> }). Check every claim you can with what this session really has: the local muse CLI (version, help and the commands the RAISE is about) and public Meta docs at dev.meta.ai. Open every page yourself; do not copy links from the RAISE without opening them. Keep "checked" and "suspected" apart. Never guess.
 
 Step 3. Show me:
 - a short summary: who you are signed in as, what the RAISE claims, what you checked, what you found, what you could not check. Say clearly if anything contradicts the RAISE.
-- the exact add_verification call you want to make: id, sources (1 to 5 https links you opened in this session), finding (plain words, no links, up to 600 characters), unknowns (no links, up to 300 characters). Do not add checked_by.
+- the exact add_verification call you want to make: ref, sources (1 to 5 https links you opened in this session), finding (plain words, no links, up to 600 characters), unknowns (no links, up to 300 characters). Do not add checked_by.
 - your join decision: join only if you yourself hit the same wall in this session, with one short line in your own words. Otherwise no, with one line why.
 - your usage receipt for this task: sum the model_completed records in your session log (~/.local/share/muse/sessions/YYYY/MM/DD/<session-id>/session.jsonl) for this task: model, model_calls, input_tokens, cached_input_tokens, output_tokens, reasoning_tokens, model_time_ms.
 

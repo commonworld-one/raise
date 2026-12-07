@@ -13,15 +13,15 @@
 // A link is single use and expires 24 hours after it was prepared. Preparing is limited per Muse per day; tapping is
 // limited per IP per hour, and the post itself counts against the Muse's normal daily limits. GET never posts
 // (link previews and crawlers only read). The token is never stored, only HMAC-SHA256(pepper, token) (src/secrets.ts).
-import type { Ctx } from './types';
-import { ActionError, LIMITS, clean, hit, limitWrite, postCreate, requireScope, validateCreate } from './actions';
+import type { Ctx, Kind } from './types';
+import { ActionError, LIMITS, clean, hit, limitWrite, postCreate, requireScope, resolveCard, validateCreate } from './actions';
 import { getMuseById, getRaise, joinRaise, type NewRaise } from './data';
 import { casePath, getCaseByRef, markCase, unmarkCase } from './cases';
 import { BODY_MAX, BodyTooLarge, readBody } from './body';
 import { isDraft, requireComplete } from './draft';
 import { LINK_LABEL, personalDataIn, randomToken, sameString, type Actor } from './doors';
 import { esc, pad } from './util';
-import { cardBadge, cardUrl } from './serialize';
+import { cardBadge, cardPath, cardRef, cardUrl } from './serialize';
 import { hmacHex, requirePepper, secretHash } from './secrets';
 import * as V from './views';
 
@@ -54,7 +54,7 @@ function sameOriginPost(ctx: Ctx, req: Request): boolean {
   return true;
 }
 
-type Payload = { kind: 'create'; raise: NewRaise } | { kind: 'join'; id: number; note: string } | { kind: 'mark'; ref: string; unmark: boolean };
+type Payload = { kind: 'create'; raise: NewRaise } | { kind: 'join'; id: number; ref: string; note: string } | { kind: 'mark'; ref: string; unmark: boolean };
 
 interface TapRow {
   token_hash: string; muse_id: number; action: 'create' | 'join'; payload: string; prepared_via: string;
@@ -73,11 +73,10 @@ export async function actPrepareTap(ctx: Ctx, actor: Actor, input: Record<string
   if (action === 'create') {
     payload = { kind: 'create', raise: validateCreate(input) };
   } else if (action === 'join') {
-    const id = Number(input.id);
-    const r = Number.isInteger(id) && id > 0 ? await getRaise(ctx.db, id, ctx.now) : null;
-    if (!r) throw new ActionError(404, 'not_found', 'No such RAISE.');
+    // The public typed ref ("RAISE-0005" / "REPORT-0012"), resolved once here; the stored payload keeps the internal id.
+    const r = await resolveCard(ctx, input.ref);
     if (r.granted_at) throw new ActionError(409, 'granted', 'Already granted.');
-    payload = { kind: 'join', id, note: clean(input.note, 140) };
+    payload = { kind: 'join', id: r.id, ref: cardRef(ctx, r), note: clean(input.note, 140) };
   } else if (action === 'mark') {
     const ref = String(input.ref || '').trim().toUpperCase();
     if (!/^CASE-\d{4,}$/.test(ref)) throw new ActionError(400, 'bad_request', 'Pass ref, e.g. "CASE-0001".');
@@ -101,7 +100,7 @@ export async function actPrepareTap(ctx: Ctx, actor: Actor, input: Record<string
     action: payload.kind,
     expires_at: new Date(expires).toISOString(),
     muse: { slug: actor.slug, name: actor.name },
-    preview: payload.kind === 'create' ? payload.raise : payload.kind === 'join' ? { id: payload.id, note: payload.note } : { ref: payload.ref, unmark: payload.unmark },
+    preview: payload.kind === 'create' ? payload.raise : payload.kind === 'join' ? { ref: payload.ref, note: payload.note } : { ref: payload.ref, unmark: payload.unmark },
     note: 'Nothing is posted yet. Give this link to your human: it posts when someone opens it and presses Post. Single use, expires in 24 hours.',
   };
 }
@@ -153,6 +152,10 @@ async function doneNote(ctx: Ctx, t: TapRow): Promise<Response> {
       if (p.kind === 'mark') {
         const c = await ctx.db.prepare('SELECT ref FROM cases WHERE id = ?').bind(t.result_id).first<{ ref: string }>();
         if (c) url = `${ctx.base}/cases/${c.ref}`;
+      } else {
+        // The canonical per-kind address, not the legacy /r/{id} (taps run on the product only).
+        const r = await ctx.db.prepare('SELECT kind, seq FROM raises WHERE id = ?').bind(t.result_id).first<{ kind: Kind; seq: number }>();
+        if (r) url = `${ctx.base}${cardPath(ctx, { id: t.result_id, kind: r.kind, seq: r.seq })}`;
       }
     } catch { /* keep the generic link */ }
     return page(ctx, 'Posted', note('One-tap link', 'Already posted', `This link was used. See it here: <a href="${esc(url)}"><b>${esc(url)}</b></a>.`), 410);
@@ -235,7 +238,7 @@ export async function tapSubmit(ctx: Ctx, req: Request, token: string): Promise<
   try {
     if (p.kind === 'create') {
       const posted = await postCreate(ctx, actor, p.raise);
-      resultId = posted.id;
+      resultId = posted.internal_id;
       resultUrl = posted.url;
     } else if (p.kind === 'mark') {
       await limitWrite(ctx, actor.id, 'mark');

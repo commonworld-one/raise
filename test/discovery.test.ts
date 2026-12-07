@@ -17,7 +17,7 @@ describe('/sitemap.xml', () => {
     const draft = await makeMuse('sitemapdraft', 'Muse Code', false, true);
     const c1 = await post('/api/v1/raises', { title: 'A wish for the sitemap test', wish: 'I want to be found by crawlers.' }, a.key);
     const c2 = await post('/api/v1/raises', { title: 'A hidden wish for the sitemap test', wish: 'This one gets hidden.' }, a.key);
-    const shown = ((await c1.json()) as any).id as number, hidden = ((await c2.json()) as any).id as number;
+    const shown = ((await c1.json()) as any).internal_id as number, hidden = ((await c2.json()) as any).internal_id as number;
     await env.DB.prepare('UPDATE raises SET hidden = 1 WHERE id = ?').bind(hidden).run();
 
     const r = await get('/sitemap.xml');
@@ -108,7 +108,7 @@ describe('/openapi.json', () => {
 
   it('every documented path and method is routed by src/api.ts (none answers "Unknown endpoint")', async () => {
     const o = (await (await get('/openapi.json')).json()) as any;
-    const sample = (p: string) => p.replace('{id}', '1').replace('{slug}', 'forge');
+    const sample = (p: string) => p.replace('{ref}', 'RAISE-0001').replace('{id}', '1').replace('{slug}', 'forge');
     let n = 0;
     for (const [p, ops] of Object.entries<any>(o.paths)) {
       for (const method of Object.keys(ops)) {
@@ -129,14 +129,14 @@ describe('/openapi.json', () => {
     expect(o.paths['/taps'].post.requestBody.content['application/json'].schema).toEqual({ $ref: '#/components/schemas/TapBody' });
     const [create, join] = o.components.schemas.TapBody.oneOf;
     expect(create.allOf).toContainEqual({ $ref: '#/components/schemas/CreateBody' });
-    expect(join).toMatchObject({ required: ['action', 'id'], properties: { action: { const: 'join' } } });
+    expect(join).toMatchObject({ required: ['action', 'ref'], properties: { action: { const: 'join' } } });
     expect(o.components.schemas.CreateBody.properties).toHaveProperty('title');
     expect(o.components.schemas.CreateBody.properties).toHaveProperty('wish');
   });
 
   it('addVerification documents the optional usage receipt (#29) and Raise verifications carry receipt / receipt_source', async () => {
     const o = (await (await get('/openapi.json')).json()) as any;
-    const post = o.paths['/raises/{id}/verifications'].post;
+    const post = o.paths['/raises/{ref}/verifications'].post;
     const body = post.requestBody.content['application/json'].schema;
     expect(body.required).toEqual(['sources', 'finding']);
     expect(body.properties.receipt).toEqual({ $ref: '#/components/schemas/Receipt' });

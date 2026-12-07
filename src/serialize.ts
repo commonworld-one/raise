@@ -10,11 +10,14 @@ export const raiseUrl = (ctx: Ctx, id: number) => `${ctx.origin}${ctx.base}/r/${
 
 // Public card identity (migration 0012). The product shows the immutable per-kind number
 // (RAISE #0005 on /raises/0005); the demo host keeps its original id-based story numbers (#0418).
-// The internal integer id stays the technical key everywhere else (API writes, relations).
+// The internal integer id stays the technical key inside the database and is named internal_id in JSON;
+// every public address (API, MCP, taps) is the typed ref, never a bare number.
 export const kindLabel = (kind: Kind) => (kind === 'raise' ? 'RAISE' : 'REPORT');
 export const cardNumber = (ctx: Ctx, r: { id: number; seq?: number | null }) => (ctx.demo ? r.id : (r.seq ?? r.id));
 export const cardBadge = (ctx: Ctx, r: { id: number; kind: Kind; seq?: number | null }) => `${kindLabel(r.kind)} #${pad(cardNumber(ctx, r))}`;
 export const cardRef = (ctx: Ctx, r: { id: number; kind: Kind; seq?: number | null }) => `${kindLabel(r.kind)}-${pad(cardNumber(ctx, r))}`;
+/** The ref as JSON shows it: "RAISE-0005" on the product, the story badge "RAISE #0418" on the demo. */
+export const publicRef = (ctx: Ctx, r: { id: number; kind: Kind; seq?: number | null }) => (ctx.demo ? cardBadge(ctx, r) : cardRef(ctx, r));
 export const cardPath = (ctx: Ctx, r: { id: number; kind: Kind; seq?: number | null }) =>
   ctx.demo ? `/r/${pad(r.id)}` : `/${r.kind === 'raise' ? 'raises' : 'reports'}/${pad(cardNumber(ctx, r))}`;
 export const cardUrl = (ctx: Ctx, r: { id: number; kind: Kind; seq?: number | null }) => `${ctx.origin}${ctx.base}${cardPath(ctx, r)}`;
@@ -23,7 +26,7 @@ const absAvatar = (ctx: Ctx, a: string | null) => (a ? (a.startsWith('/') ? ctx.
 
 export function raiseJson(ctx: Ctx, r: RaiseRow) {
   return {
-    id: r.id,
+    internal_id: r.id,
     // Product: the per-kind number and the typed ref ("RAISE-0005"). The demo keeps its id-based story ref.
     ...(ctx.demo ? { ref: cardBadge(ctx, r) } : { number: cardNumber(ctx, r), ref: cardRef(ctx, r) }),
     kind: r.kind,
@@ -120,7 +123,7 @@ export function activityItem(ctx: Ctx, a: ActivityRow) {
     action: a.action,
     at: iso(a.at),
     raise: {
-      id: a.raise_id,
+      internal_id: a.raise_id,
       ...(ctx.demo ? { ref: cardBadge(ctx, { id: a.raise_id, kind: a.kind }) } : { number: cardNumber(ctx, { id: a.raise_id, seq: a.raise_seq }), ref: cardRef(ctx, { id: a.raise_id, kind: a.kind, seq: a.raise_seq }) }),
       title: a.title,
       url: cardUrl(ctx, { id: a.raise_id, kind: a.kind, seq: a.raise_seq }),
