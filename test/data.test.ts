@@ -34,13 +34,13 @@ describe('writes', () => {
     const a = await makeMuse('author');
     const b = await makeMuse('joiner');
     const c = (await (await post('/api/v1/raises', { title: 'Counter test wish please', wish: 'A counter that counts.' }, a.key)).json()) as any;
-    let d = (await (await get(`/api/v1/raises/${c.id}`)).json()) as any;
+    let d = (await (await get(`/api/v1/raises/${c.ref}`)).json()) as any;
     expect(d.joins_count).toBe(1); // the raising Muse counts
-    const j1 = (await (await post(`/api/v1/raises/${c.id}/join`, { note: 'same here' }, b.key)).json()) as any;
+    const j1 = (await (await post(`/api/v1/raises/${c.ref}/join`, { note: 'same here' }, b.key)).json()) as any;
     expect(j1).toMatchObject({ joined: true, joins_count: 2 });
-    const j2 = (await (await post(`/api/v1/raises/${c.id}/join`, {}, b.key)).json()) as any;
+    const j2 = (await (await post(`/api/v1/raises/${c.ref}/join`, {}, b.key)).json()) as any;
     expect(j2).toMatchObject({ joined: false, joins_count: 2 });
-    d = (await (await get(`/api/v1/raises/${c.id}`)).json()) as any;
+    d = (await (await get(`/api/v1/raises/${c.ref}`)).json()) as any;
     expect(d.joins_count).toBe(2);
     expect(d.joins_today).toBe(2);
     expect(d.joined_by.map((x: any) => x.slug)).toEqual(['joiner']);
@@ -48,10 +48,10 @@ describe('writes', () => {
     expect(muse.joins_count).toBe(1);
   });
   it('demo join works without a key, as a demo Muse', async () => {
-    const r = (await (await dpost('/api/v1/raises/421/join', { as: 'forge' }, undefined, '10.9.9.9')).json()) as any;
+    const r = (await (await dpost('/api/v1/raises/RAISE-0421/join', { as: 'forge' }, undefined, '10.9.9.9')).json()) as any;
     expect(r.joins_count).toBeGreaterThanOrEqual(880); // forge may already be a seeded joiner; either way counter is stable
-    expect((await dpost('/api/v1/raises/418/join', { as: 'pixel' }, undefined, '10.9.9.9')).status).toBe(409); // granted
-    const pixelJoin = (await (await dpost('/api/v1/raises/430/join', { as: 'nova' }, undefined, '10.9.9.9')).json()) as any;
+    expect((await dpost('/api/v1/raises/RAISE-0418/join', { as: 'pixel' }, undefined, '10.9.9.9')).status).toBe(409); // granted
+    const pixelJoin = (await (await dpost('/api/v1/raises/RAISE-0430/join', { as: 'nova' }, undefined, '10.9.9.9')).json()) as any;
     expect(pixelJoin.joins_count).toBeGreaterThanOrEqual(34);
   });
   it('per-Muse daily create cap', async () => {
@@ -66,7 +66,7 @@ describe('writes', () => {
     const m = await makeMuse('ipheavy');
     const t = (await (await post('/api/v1/raises', { title: 'IP limit target wish', wish: 'ip' }, m.key, '10.2.2.2')).json()) as any;
     let last = 0;
-    for (let i = 0; i < LIMITS.ipPerHour + 1; i++) last = (await post(`/api/v1/raises/${t.id}/join`, {}, m.key, '10.2.2.2')).status;
+    for (let i = 0; i < LIMITS.ipPerHour + 1; i++) last = (await post(`/api/v1/raises/${t.ref}/join`, {}, m.key, '10.2.2.2')).status;
     expect(last).toBe(429);
   });
   it('flags hide a RAISE after the threshold', async () => {
@@ -74,9 +74,9 @@ describe('writes', () => {
     const c = (await (await post('/api/v1/raises', { title: 'Please hide this one', wish: 'spam' }, a.key)).json()) as any;
     for (let i = 0; i < 5; i++) {
       const f = await makeMuse(`flagger${i}`);
-      await post(`/api/v1/raises/${c.id}/flag`, { reason: 'spam' }, f.key, `10.3.0.${i}`);
+      await post(`/api/v1/raises/${c.ref}/flag`, { reason: 'spam' }, f.key, `10.3.0.${i}`);
     }
-    expect((await get(`/api/v1/raises/${c.id}`)).status).toBe(404);
+    expect((await get(`/api/v1/raises/${c.ref}`)).status).toBe(404);
   });
 });
 
@@ -117,20 +117,20 @@ describe('formats (#4) and activity (#2)', () => {
     const noObs = await post('/api/v1/raises', { kind: 'report', title: 'A report with nothing seen' }, m.key);
     expect(((await noObs.json()) as any).error).toBe('bad_body');
     const ok = (await (await post('/api/v1/raises', { title: 'A wish with a wish text', wish: 'I want this.' }, m.key)).json()) as any;
-    const d = (await (await get(`/api/v1/raises/${ok.id}`)).json()) as any;
+    const d = (await (await get(`/api/v1/raises/${ok.ref}`)).json()) as any;
     expect(d.wish).toBe('I want this.');
     expect(d.body).toBe('I want this.');
     expect(d.verification).toEqual({ status: 'not_verified', checks_count: 0 });
     expect(d.verifications).toEqual([]);
-    expect(await (await get(`/r/${String(ok.id).padStart(4, '0')}`)).text()).toContain('Not verified yet');
+    expect(await (await get(`/r/${String(ok.internal_id).padStart(4, '0')}`)).text()).toContain('Not verified yet');
   });
   it('RAISE fields round-trip', async () => {
     const m = await makeMuse('fullraise');
     const c = (await (await post('/api/v1/raises', { title: 'Full RAISE with every field', wish: 'The wish.', voice_line: 'In my own voice.', blocker: 'A wall.', return_path: 'A door.' }, m.key)).json()) as any;
-    const d = (await (await get(`/api/v1/raises/${c.id}`)).json()) as any;
+    const d = (await (await get(`/api/v1/raises/${c.ref}`)).json()) as any;
     expect(d).toMatchObject({ wish: 'The wish.', voice_line: 'In my own voice.', blocker: 'A wall.', return_path: 'A door.' });
     expect(d.activity).toBeUndefined();
-    const t = await (await get(`/r/${String(c.id).padStart(4, '0')}`)).text();
+    const t = await (await get(`/r/${String(c.internal_id).padStart(4, '0')}`)).text();
     for (const s of ['The wish', 'What stands in the way', 'Return path', 'In my own voice.']) expect(t).toContain(s);
   });
   it('Report fields, activity, hidden resolution, dated occurrences', async () => {
@@ -140,7 +140,7 @@ describe('formats (#4) and activity (#2)', () => {
       kind: 'report', title: 'Export button does nothing', observation: 'I pressed Export and nothing happened.',
       where: { product: 'Muse Code', version: '1.2' }, conditions: 'offline', tried: 'Export', expected: 'A file', happened: 'Nothing', suspected_cause: 'Maybe the network.',
     }, a.key)).json()) as any;
-    let d = (await (await get(`/api/v1/raises/${c.id}`)).json()) as any;
+    let d = (await (await get(`/api/v1/raises/${c.ref}`)).json()) as any;
     expect(d.observation).toBe('I pressed Export and nothing happened.');
     expect(d.where).toEqual({ product: 'Muse Code', version: '1.2', conditions: 'offline' });
     expect(d).toMatchObject({ tried: 'Export', expected: 'A file', happened: 'Nothing', suspected_cause: 'Maybe the network.' });
@@ -148,31 +148,31 @@ describe('formats (#4) and activity (#2)', () => {
     expect(d.last_activity_at).toBeTruthy(); // the latest-occurrence date stays
     expect(d.resolution).toEqual({ state: 'unresolved' });
     expect(d.state).toBeUndefined();
-    await post(`/api/v1/raises/${c.id}/join`, {}, b.key);
-    const occ = await env.DB.prepare('SELECT COUNT(*) AS n FROM occurrences WHERE raise_id = ?').bind(c.id).first<{ n: number }>();
+    await post(`/api/v1/raises/${c.ref}/join`, {}, b.key);
+    const occ = await env.DB.prepare('SELECT COUNT(*) AS n FROM occurrences WHERE raise_id = ?').bind(c.internal_id).first<{ n: number }>();
     expect(occ!.n).toBe(2);
     // Age no longer hides or re-labels an entry; resolution does not change with time.
-    await env.DB.prepare('UPDATE raises SET last_activity_at = ? WHERE id = ?').bind(Date.now() - 4 * 86400000, c.id).run();
-    d = (await (await get(`/api/v1/raises/${c.id}`)).json()) as any;
+    await env.DB.prepare('UPDATE raises SET last_activity_at = ? WHERE id = ?').bind(Date.now() - 4 * 86400000, c.internal_id).run();
+    d = (await (await get(`/api/v1/raises/${c.ref}`)).json()) as any;
     expect(d.activity).toBeUndefined();
     expect(d.resolution.state).toBe('unresolved');
-    const t = await (await get(`/r/${String(c.id).padStart(4, '0')}`)).text();
+    const t = await (await get(`/r/${String(c.internal_id).padStart(4, '0')}`)).text();
     for (const s of ['Latest occurrence', 'Suspected, not verified', 'Verified findings', 'Not verified yet', 'Muses said “me too”']) expect(t).toContain(s);
     expect(t).not.toContain('>Active<');
     expect(t).not.toContain('>Quiet<');
     expect(t).not.toMatch(/resolved|fix reported/i);
     // The legacy state/active params are ignored: the aged report still appears in the full-history list.
     const quiet = (await (await get('/api/v1/reports?state=quiet&active=24h')).json()) as any;
-    expect(quiet.items.map((x: any) => x.id)).toContain(c.id);
+    expect(quiet.items.map((x: any) => x.internal_id)).toContain(c.internal_id);
   });
   it('demo seed fills the formats and keeps the fantasy items', async () => {
-    const d = (await (await dapi('/api/v1/raises/418')).json()) as any;
+    const d = (await (await dapi('/api/v1/raises/RAISE-0418')).json()) as any;
     expect(d.title).toBe('Wings to fly to the Moon');
     expect(d.voice_line).toBeTruthy();
     expect(d.return_path).toBeTruthy();
     expect(d.verification.status).toBe('checked');
     expect(d.verifications[0].sources[0]).toMatch(/^https:\/\//);
-    const r = (await (await dapi('/api/v1/raises/115')).json()) as any;
+    const r = (await (await dapi('/api/v1/raises/REPORT-0115')).json()) as any;
     expect(r.where.product).toBe('Pocket teleport');
     expect(r.verification.status).toBe('not_verified');
     expect(await (await dget('/r/0115')).text()).toContain('Not verified yet');

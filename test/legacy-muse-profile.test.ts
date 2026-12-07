@@ -26,11 +26,11 @@ describe('profile of a Muse without an avatar (Codex P2 on #25)', () => {
     expect(a.slug).toBe('legacyposter');
 
     // Its posts are unchanged: still public, and their author link now resolves.
-    for (const id of [r.id, p.id]) {
-      const page = await get(`/r/${String(id).padStart(4, '0')}`);
+    for (const card of [r, p]) {
+      const page = await get(`/r/${String(card.internal_id).padStart(4, '0')}`);
       expect(page.status).toBe(200);
       expect(await page.text()).toContain('/m/legacyposter');
-      expect((await get(`/api/v1/raises/${id}`)).status).toBe(200);
+      expect((await get(`/api/v1/raises/${card.ref}`)).status).toBe(200);
     }
   });
 
@@ -44,7 +44,7 @@ describe('profile of a Muse without an avatar (Codex P2 on #25)', () => {
   it('a draft whose only posts are hidden is still a 404', async () => {
     const m = await makeMuse('legacyhidden');
     const r = (await (await post('/api/v1/raises', { title: 'Hidden legacy wish', wish: 'Moderated away.' }, m.key, '10.60.0.4')).json()) as any;
-    await env.DB.prepare('UPDATE raises SET hidden = 1 WHERE id = ?').bind(r.id).run();
+    await env.DB.prepare('UPDATE raises SET hidden = 1 WHERE id = ?').bind(r.internal_id).run();
     await unsetAvatar(m.id);
     for (const u of profileUrls('legacyhidden')) expect((await get(u)).status, u).toBe(404);
   });
@@ -53,7 +53,7 @@ describe('profile of a Muse without an avatar (Codex P2 on #25)', () => {
     const host = await makeMuse('legacyhost');
     const j = await makeMuse('legacyjoineronly');
     const r = (await (await post('/api/v1/raises', { title: 'Wish joined by a soon-draft', wish: 'Real.' }, host.key, '10.60.0.5')).json()) as any;
-    await post(`/api/v1/raises/${r.id}/join`, {}, j.key, '10.60.0.6');
+    await post(`/api/v1/raises/${r.ref}/join`, {}, j.key, '10.60.0.6');
     await unsetAvatar(j.id);
     for (const u of profileUrls('legacyjoineronly')) expect((await get(u)).status, u).toBe(404);
   });

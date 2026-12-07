@@ -393,7 +393,7 @@ ${museScript(ctx, items)}`;
 }
 
 /** Profile activity feed item (src/serialize.ts activityItem), shown on the product only. */
-export interface ActivityView { action: string; at: string | null; raise: { id: number; ref: string; title: string; url: string }; via: { text: string; label_source: string | null } | null }
+export interface ActivityView { action: string; at: string | null; raise: { internal_id: number; ref: string; title: string; url: string }; via: { text: string; label_source: string | null } | null }
 /** A Verification's usage receipt, only when the Muse sent one: one compact line and where the numbers come from. */
 export function receiptLine(r: Receipt | null | undefined): string {
   return r ? `<div class="m receipt">Usage: ${esc(receiptText(r))} <small>· ${RECEIPT_LABEL}</small></div>` : '';

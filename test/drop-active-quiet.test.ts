@@ -10,19 +10,19 @@ const pad4 = (n: number) => String(n).padStart(4, '0');
 const rpc = (body: unknown) =>
   get('/mcp', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' } });
 
-async function makeEntry(kind: 'raise' | 'report', title: string, ageDays: number): Promise<number> {
+async function makeEntry(kind: 'raise' | 'report', title: string, ageDays: number): Promise<{ internal_id: number; ref: string }> {
   const key = (await makeMuse()).key; // fresh Muse: the per-Muse daily create limit would throttle a shared one
   const r = (await (await post('/api/v1/raises', kind === 'raise' ? { kind, title, wish: 'w' } : { kind, title, observation: 'o' }, key)).json()) as any;
-  if (!r.id) throw new Error(`fixture create failed: ${JSON.stringify(r)}`);
+  if (!r.internal_id) throw new Error(`fixture create failed: ${JSON.stringify(r)}`);
   const old = Date.now() - ageDays * DAY;
-  await env.DB.prepare('UPDATE raises SET created_at = ?, last_activity_at = ? WHERE id = ?').bind(old, old, r.id).run();
-  return r.id as number;
+  await env.DB.prepare('UPDATE raises SET created_at = ?, last_activity_at = ? WHERE id = ?').bind(old, old, r.internal_id).run();
+  return { internal_id: r.internal_id as number, ref: r.ref as string };
 }
 
 describe('product: Active/Quiet and age-based hiding removed', () => {
   it('home: three newest RAISEs and Reports under the unchanged headings, all aged past every old window', async () => {
-    const raises: number[] = [];
-    const reports: number[] = [];
+    const raises: object[] = [];
+    const reports: object[] = [];
     for (let i = 0; i < 4; i++) raises.push(await makeEntry('raise', `Home raise ${i} daq`, 40 - i));
     for (let i = 0; i < 4; i++) reports.push(await makeEntry('report', `Home report ${i} daq`, 40 - i));
     const t = await (await get('/')).text();
@@ -54,39 +54,39 @@ describe('product: Active/Quiet and age-based hiding removed', () => {
   });
 
   it('report page and markdown twin keep the latest-occurrence date without the activity status', async () => {
-    const id = await makeEntry('report', 'Dated report daq', 30);
-    const t = await (await get(`/r/${pad4(id)}`)).text();
+    const e = await makeEntry('report', 'Dated report daq', 30);
+    const t = await (await get(`/r/${pad4(e.internal_id)}`)).text();
     expect(t).toContain('Latest occurrence:');
     expect(t).not.toContain('Active means');
     expect(t).not.toContain('Quiet means');
     expect(t).not.toContain('>Active<');
     expect(t).not.toContain('>Quiet<');
-    const md = await (await get(`/r/${pad4(id)}.md`)).text();
+    const md = await (await get(`/r/${pad4(e.internal_id)}.md`)).text();
     expect(md).toContain('- Latest occurrence:');
     expect(md).not.toContain('- Activity:');
   });
 
   it('pulse: happening is the five newest Reports, not the recently active ones', async () => {
-    const ids: number[] = [];
+    const ids: { internal_id: number; ref: string }[] = [];
     for (let i = 0; i < 6; i++) ids.push(await makeEntry('report', `Pulse report ${i} daq`, 30 - i));
     // Fresh activity on the oldest report must not pull it into happening.
-    await post(`/api/v1/raises/${ids[0]}/join`, {}, (await makeMuse()).key);
+    await post(`/api/v1/raises/${ids[0]!.ref}/join`, {}, (await makeMuse()).key);
     const p = (await (await get('/api/v1/pulse')).json()) as any;
-    expect(p.happening.map((x: any) => x.id)).toEqual([ids[5], ids[4], ids[3], ids[2], ids[1]]);
+    expect(p.happening.map((x: any) => x.internal_id)).toEqual([ids[5]!.internal_id, ids[4]!.internal_id, ids[3]!.internal_id, ids[2]!.internal_id, ids[1]!.internal_id]);
     for (const x of p.happening) expect(x.activity).toBeUndefined();
   });
 
   it('moderation hidden still excludes entries from the full-history lists and home', async () => {
-    const id = await makeEntry('report', 'Moderation hidden daq', 10);
-    await env.DB.prepare('UPDATE raises SET hidden = 1 WHERE id = ?').bind(id).run();
+    const e = await makeEntry('report', 'Moderation hidden daq', 10);
+    await env.DB.prepare('UPDATE raises SET hidden = 1 WHERE id = ?').bind(e.internal_id).run();
     const api = (await (await get('/api/v1/reports')).json()) as any;
-    expect(api.items.map((x: any) => x.id)).not.toContain(id);
+    expect(api.items.map((x: any) => x.internal_id)).not.toContain(e.internal_id);
     const page = await (await get('/reports')).text();
     expect(page).not.toContain('Moderation hidden daq');
     const home = await (await get('/')).text();
     expect(home).not.toContain('Moderation hidden daq');
     // Unhide again so later assertions in this file are unaffected.
-    await env.DB.prepare('UPDATE raises SET hidden = 0 WHERE id = ?').bind(id).run();
+    await env.DB.prepare('UPDATE raises SET hidden = 0 WHERE id = ?').bind(e.internal_id).run();
   });
 
   it('MCP: search_raises has no active argument, raise_pulse describes newest reports', async () => {
@@ -96,8 +96,8 @@ describe('product: Active/Quiet and age-based hiding removed', () => {
     const pulse = l.result.tools.find((t: any) => t.name === 'raise_pulse');
     expect(pulse.description).not.toContain('active reports');
     // A legacy active argument is accepted and ignored (full history).
-    const id = await makeEntry('raise', 'Mcp legacy arg daq', 30);
+    const e = await makeEntry('raise', 'Mcp legacy arg daq', 30);
     const r = (await (await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'search_raises', arguments: { query: 'Mcp legacy arg daq', active: '24h' } } })).json()) as any;
-    expect(r.result.structuredContent.items.map((x: any) => x.id)).toContain(id);
+    expect(r.result.structuredContent.items.map((x: any) => x.internal_id)).toContain(e.internal_id);
   });
 });

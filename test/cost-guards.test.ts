@@ -57,7 +57,7 @@ describe('cost guards (output-preserving)', () => {
   it('day-window aggregation reads the window, not the whole history (miniflare meta, not billing)', async () => {
     const m = await makeMuse('cgmeta');
     const created = (await (await post('/api/v1/raises', { title: 'CG meta raise', wish: 'w' }, m.key)).json()) as any;
-    await env.DB.prepare("INSERT INTO raise_daily (raise_id, day, joins) VALUES (?, '2020-01-01', 5), (?, '2020-01-02', 6)").bind(created.id, created.id).run();
+    await env.DB.prepare("INSERT INTO raise_daily (raise_id, day, joins) VALUES (?, '2020-01-01', 5), (?, '2020-01-02', 6)").bind(created.internal_id, created.internal_id).run();
     const today = new Date().toISOString().slice(0, 10);
     const res = await env.DB.prepare('SELECT COALESCE(SUM(joins), 0) AS s FROM raise_daily WHERE day = ?').bind(today).all();
     const totalRows = await env.DB.prepare('SELECT COUNT(*) AS n FROM raise_daily').first<{ n: number }>();

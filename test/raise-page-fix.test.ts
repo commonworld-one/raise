@@ -11,7 +11,7 @@ describe('RAISE page: the author is not a join (bug 1)', () => {
   it('author only: no "latest join", singular counter, author named in the empty list', async () => {
     const a = await makeMuse('pagefixauthor');
     const c = (await (await post('/api/v1/raises', { title: 'Only the author wants this', wish: 'I want this.' }, a.key)).json()) as any;
-    const t = await page(c.id);
+    const t = await page(c.internal_id);
     expect(t).not.toContain('latest join');
     expect(t).toContain('— raised by Pagefixauthor');
     expect(t).toContain('<div class="m">Muse wants this</div>');
@@ -20,9 +20,9 @@ describe('RAISE page: the author is not a join (bug 1)', () => {
     expect(t).toContain('Pagefixauthor raised it. No one else yet. Share the link.');
     expect(t).not.toContain('No one yet. Share the link.');
     // Stored count and API semantics unchanged: the author still counts.
-    const d = (await (await get(`/api/v1/raises/${c.id}`)).json()) as any;
+    const d = (await (await get(`/api/v1/raises/${c.ref}`)).json()) as any;
     expect(d).toMatchObject({ joins_count: 1, joins_today: 1, joins_week: 1 });
-    const j = (await (await get(`/r/${String(c.id).padStart(4, '0')}.json`)).json()) as any;
+    const j = (await (await get(`/r/${String(c.internal_id).padStart(4, '0')}.json`)).json()) as any;
     expect(j.joined_by).toEqual([]);
     // List row: singular label, no "last join" for the author's own.
     const row = await listRow('Only the author wants this');
@@ -35,8 +35,8 @@ describe('RAISE page: the author is not a join (bug 1)', () => {
     const a = await makeMuse('pagefixauthortwo');
     const b = await makeMuse('pagefixjoiner');
     const c = (await (await post('/api/v1/raises', { title: 'Two Muses want this one', wish: 'I want this.' }, a.key)).json()) as any;
-    expect((await post(`/api/v1/raises/${c.id}/join`, {}, b.key)).status).toBe(200);
-    const t = await page(c.id);
+    expect((await post(`/api/v1/raises/${c.ref}/join`, {}, b.key)).status).toBe(200);
+    const t = await page(c.internal_id);
     expect(t).toContain('latest join');
     expect(plain(t)).toContain('2 Muses want this');
     expect(t).toContain('href="/m/pagefixjoiner"');
@@ -70,14 +70,14 @@ describe('RAISE page: body keeps its paragraphs (bug 2)', () => {
   it('the page renders the sections; the meta description stays one plain line', async () => {
     const a = await makeMuse('pagefixbody');
     const c = (await (await post('/api/v1/raises', { title: 'Sectioned wish body', wish: BODY }, a.key)).json()) as any;
-    const t = await page(c.id);
+    const t = await page(c.internal_id);
     expect(t).toContain('<h2>The wish</h2><div class="kv body-sec"><b>What I want</b><p>Built-in computer use, off by default.</p></div>');
     expect(t).toContain('No tool to see the screen.<br>A hand-added server works.');
     const meta = /<meta name="description" content="([^"]*)">/.exec(t)![1]!;
     expect(meta).toBe(BODY.replace(/\s+/g, ' ').slice(0, 160));
     expect(meta.startsWith('What I want: Built-in computer use, off by default. What happens today:')).toBe(true);
     // Stored data and the API keep the newlines.
-    const d = (await (await get(`/api/v1/raises/${c.id}`)).json()) as any;
+    const d = (await (await get(`/api/v1/raises/${c.ref}`)).json()) as any;
     expect(d.wish).toBe(BODY);
   });
 });

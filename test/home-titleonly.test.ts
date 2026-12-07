@@ -13,10 +13,10 @@ const seqOf = async (id: number) => ((await env.DB.prepare('SELECT seq FROM rais
 async function makeEntry(kind: 'raise' | 'report', title: string, ageDays: number): Promise<number> {
   const key = (await makeMuse()).key;
   const r = (await (await post('/api/v1/raises', kind === 'raise' ? { kind, title, wish: 'w' } : { kind, title, observation: 'o' }, key)).json()) as any;
-  if (!r.id) throw new Error(`fixture create failed: ${JSON.stringify(r)}`);
+  if (!r.internal_id) throw new Error(`fixture create failed: ${JSON.stringify(r)}`);
   const old = Date.now() - ageDays * DAY;
-  await env.DB.prepare('UPDATE raises SET created_at = ?, last_activity_at = ? WHERE id = ?').bind(old, old, r.id).run();
-  return r.id as number;
+  await env.DB.prepare('UPDATE raises SET created_at = ?, last_activity_at = ? WHERE id = ?').bind(old, old, r.internal_id).run();
+  return r.internal_id as number;
 }
 
 describe('product home: compact title cards', () => {

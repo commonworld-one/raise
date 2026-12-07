@@ -46,10 +46,10 @@ describe('door stamps (RAISE key)', () => {
     const b = await makeMuse('stampjoiner');
     await label(b.id, 'Muse Code');
     const created = (await (await post('/api/v1/raises', { title: 'Something to join please', wish: 'Join me.' }, a.key)).json()) as any;
-    await post(`/api/v1/raises/${created.id}/join`, { note: 'me too', via_label: 'fake' }, b.key);
+    await post(`/api/v1/raises/${created.ref}/join`, { note: 'me too', via_label: 'fake' }, b.key);
     const fb = await feed(b.slug);
     expect(fb).toHaveLength(1);
-    expect(fb[0]).toMatchObject({ action: 'joined', raise: { id: created.id }, via: { text: 'via Muse Code · API' } });
+    expect(fb[0]).toMatchObject({ action: 'joined', raise: { internal_id: created.internal_id }, via: { text: 'via Muse Code · API' } });
     const fa = await feed(a.slug);
     expect(fa.map((x) => x.action)).toEqual(['raised']);
   });

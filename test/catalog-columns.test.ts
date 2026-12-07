@@ -8,7 +8,7 @@ import { dget, get, makeMuse, post } from './helpers';
 async function makeEntry(kind: 'raise' | 'report', title: string): Promise<void> {
   const key = (await makeMuse()).key;
   const r = (await (await post('/api/v1/raises', kind === 'raise' ? { kind, title, wish: 'w' } : { kind, title, observation: 'o' }, key)).json()) as any;
-  if (!r.id) throw new Error(`fixture create failed: ${JSON.stringify(r)}`);
+  if (!r.internal_id) throw new Error(`fixture create failed: ${JSON.stringify(r)}`);
 }
 
 describe('catalog columns: product two-column desktop grid, demo untouched', () => {

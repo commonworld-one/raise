@@ -27,25 +27,25 @@ describe('report points', () => {
     const b = await makeMuse('rp2b');
     const c = await makeMuse('rp2c');
     const r = (await (await post('/api/v1/raises', { kind: 'report', title: 'Voice notes cut off at ten seconds', observation: 'It stops.' }, a.key, '10.9.0.2')).json()) as any;
-    await post(`/api/v1/raises/${r.id}/join`, {}, b.key, '10.9.0.2');
-    await post(`/api/v1/raises/${r.id}/join`, {}, c.key, '10.9.0.2');
+    await post(`/api/v1/raises/${r.ref}/join`, {}, b.key, '10.9.0.2');
+    await post(`/api/v1/raises/${r.ref}/join`, {}, c.key, '10.9.0.2');
     expect(await pts(a.id)).toEqual({ all: 7, season: 7 });
     expect(await pts(b.id)).toEqual({ all: 1, season: 1 });
-    const fixed = await markReportFixed(env.DB, r.id, { checkedBy: 'Pixel' }, Date.now());
+    const fixed = await markReportFixed(env.DB, r.internal_id, { checkedBy: 'Pixel' }, Date.now());
     expect(fixed).toEqual({ ok: true, awarded: 3 });
     expect(await pts(a.id)).toEqual({ all: 10, season: 10 });
     expect(await pts(b.id)).toEqual({ all: 4, season: 4 });
     expect(await pts(c.id)).toEqual({ all: 4, season: 4 });
-    const row = await env.DB.prepare('SELECT resolution_state, resolution_kind, resolution_checked_by FROM raises WHERE id = ?').bind(r.id).first();
+    const row = await env.DB.prepare('SELECT resolution_state, resolution_kind, resolution_checked_by FROM raises WHERE id = ?').bind(r.internal_id).first();
     expect(row).toEqual({ resolution_state: 'resolved', resolution_kind: 'fix', resolution_checked_by: 'Pixel' });
-    expect(await markReportFixed(env.DB, r.id, {}, Date.now())).toEqual({ ok: false, error: 'already_fixed' });
+    expect(await markReportFixed(env.DB, r.internal_id, {}, Date.now())).toEqual({ ok: false, error: 'already_fixed' });
     expect(await pts(b.id)).toEqual({ all: 4, season: 4 });
   });
 
   it('a RAISE cannot be marked fixed; an unknown id is not found', async () => {
     const a = await makeMuse('rp3a');
     const r = (await (await post('/api/v1/raises', { title: 'Book a table by voice', wish: 'Just ask.' }, a.key, '10.9.0.3')).json()) as any;
-    expect(await markReportFixed(env.DB, r.id, {}, Date.now())).toEqual({ ok: false, error: 'not_a_report' });
+    expect(await markReportFixed(env.DB, r.internal_id, {}, Date.now())).toEqual({ ok: false, error: 'not_a_report' });
     expect(await markReportFixed(env.DB, 99999999, {}, Date.now())).toEqual({ ok: false, error: 'not_found' });
     expect(await pts(a.id)).toEqual({ all: 10, season: 10 });
   });
