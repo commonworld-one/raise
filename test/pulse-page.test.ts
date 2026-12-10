@@ -114,6 +114,29 @@ describe('/pulse', () => {
     expect(md).toContain(`- RAISEs: ${fmt(p.raises)}`);
   });
 
+  it('/pulse.json is the same numbers as the API and the page', async () => {
+    const api = await pulseJson();
+    const r = await get('/pulse.json');
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toContain('application/json');
+    const j = (await r.json()) as any;
+    expect(typeof j.snapshot_id).toBe('string');
+    for (const k of ['raises', 'reports', 'muses', 'granted', 'cases', 'cases_week', 'cases_own', 'cases_curated', 'raises_today', 'raises_week', 'reports_today', 'reports_week', 'muses_today', 'muses_week', 'granted_today', 'granted_week', 'joins_today', 'joins_week', 'muse_code', 'muse'])
+      expect(j[k]).toBe(api[k]);
+    expect(j.daily).toEqual(api.daily);
+    expect(j.categories).toEqual(api.categories);
+    // The cards carry the same serialised shape as the API's, not the raw rows.
+    expect(j.hot.map((x: any) => x.ref)).toEqual(api.hot.map((x: any) => x.ref));
+    expect(j.rising.map((x: any) => x.ref)).toEqual(api.rising.map((x: any) => x.ref));
+    expect(j.newest.map((x: any) => x.ref)).toEqual(api.newest.map((x: any) => x.ref));
+    expect(j.happening.map((x: any) => x.ref)).toEqual(api.happening.map((x: any) => x.ref));
+    expect(j.hot[0].url).toBe(api.hot[0].url);
+    expect(j.hot[0].url.startsWith(BASE)).toBe(true);
+    // And the page still shows those same totals.
+    const t = await (await get('/pulse')).text();
+    expect(t).toContain(`<div class="plabel">RAISEs</div><div class="stat">${fmt(j.raises)}</div>`);
+  });
+
   it('demo host serves /pulse on the demo database, and the sitemap lists /pulse', async () => {
     const r = await dget('/pulse');
     expect(r.status).toBe(200);
