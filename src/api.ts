@@ -8,7 +8,7 @@ import { actUpdateProfile, profileState } from './profile';
 import { BODY_MAX, BodyTooLarge, readBody } from './body';
 import { createClaim, listApps, revokeOwnApp } from './oauth-store';
 import { activityJson } from './serialize';
-import { joinerJson, museJson, pageJson, raiseJson, verificationJson } from './serialize';
+import { joinerJson, museJson, pageJson, pulsePayload, raiseJson, verificationJson } from './serialize';
 import { listParams, museParams, queryObj } from './params';
 import { clampInt, json, seasonOf } from './util';
 import { actMarkCase, caseJson, caseMarkJson, getCaseByRef, getCaseMarkers, listCases } from './cases';
@@ -94,8 +94,7 @@ export async function handleApi(ctx: Ctx, req: Request, path: string, u: URL): P
       }
       if (seg[0] === 'pulse') {
         const p = await pulse(ctx.db, ctx.now);
-        const m = (x: any) => raiseJson(ctx, x);
-        return cached(json({ ...p, hot: p.hot.map(m), rising: p.rising.map(m), newest: p.newest.map(m), happening: p.happening.map(m) }));
+        return cached(json(pulsePayload(ctx, p)));
       }
       if (seg[0] === 'me' && seg.length === 2 && seg[1] === 'apps') {
         const me = await resolveMuse(ctx, req.headers.get('authorization'));

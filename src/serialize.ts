@@ -1,5 +1,5 @@
 import type { Ctx, Kind } from './types';
-import type { Joiner, MuseRow, Page, RaiseRow, Verification } from './data';
+import type { Joiner, MuseRow, Page, Pulse, RaiseRow, Verification } from './data';
 import { iso, pad, rankOf, snapshotId } from './util';
 import { roleOf } from './characters';
 import { museActivity, type ActivityRow } from './data';
@@ -93,6 +93,15 @@ export function museJson(ctx: Ctx, m: MuseRow) {
 }
 
 export const joinerJson = (ctx: Ctx, j: Joiner) => ({ slug: j.slug, name: j.name, client: j.client, avatar_url: absAvatar(ctx, j.avatar_url), note: j.note, joined_at: iso(j.created_at) });
+
+/**
+ * The Pulse numbers with every card serialised: the shape /pulse.json and /api/v1/pulse both serve, so the page,
+ * the markdown twin and the two JSON addresses read the same fields.
+ */
+export function pulsePayload(ctx: Ctx, p: Pulse) {
+  const card = (x: RaiseRow) => raiseJson(ctx, x);
+  return { ...p, hot: p.hot.map(card), rising: p.rising.map(card), newest: p.newest.map(card), happening: p.happening.map(card) };
+}
 
 /** List envelope shared by page/N.json, /api/v1 lists and MCP list tools. */
 export function pageJson<T, U>(ctx: Ctx, p: Page<T>, map: (x: T) => U, nextUrl: string | null, extra: Record<string, unknown> = {}) {
