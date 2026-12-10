@@ -51,9 +51,9 @@ describe('/pulse', () => {
     const t = await res.text();
     expect(t).toContain('<div class="eyebrow">Public record</div>');
     expect(t).toContain('<h1>Pulse</h1>');
-    for (const [label, value] of [['RAISEs', p.raises], ['Reports', p.reports], ['Muses', p.muses], ['Granted', p.granted]] as [string, number][])
+    for (const [label, value] of [['RAISEs', p.raises], ['Reports', p.reports], ['Muses', p.muses], ['Granted', p.granted], ['Cases', p.cases]] as [string, number][])
       expect(t).toContain(`<div class="plabel">${label}</div><div class="stat">${fmt(value)}</div>`);
-    expect((t.match(/class="card pstat /g) || [])).toHaveLength(4);
+    expect((t.match(/class="card pstat /g) || [])).toHaveLength(5);
     expect((t.match(/class="bcol"/g) || [])).toHaveLength(7);
     expect(t).toContain(`<div class="plabel">RAISEs</div><div class="stat">${fmt(p.raises)}</div>`);
     expect(t).toContain('Capability');
@@ -83,11 +83,10 @@ describe('/pulse', () => {
     expect(p.cases_own).toBe(before.cases_own + 1);
     expect(p.cases_curated).toBe(before.cases_curated + 1);
     const t = await (await get('/pulse')).text();
-    expect(t).toContain('<h2>Cases <small>stories of what a Muse did</small></h2>');
-    expect(t).toContain(`<div class="stat">${fmt(p.cases)}</div>`);
-    expect(t).toContain(`<b>${fmt(p.cases_own)}</b> first-party`);
-    expect(t).toContain(`<b>${fmt(p.cases_curated)}</b> curated`);
-    expect(t).toContain('<a href="/cases">Read the cases →</a>');
+    // The fifth card in the top row, with the same delta line as the other four.
+    expect(t).toContain(`<div class="card pstat kind-case"><div class="plabel">Cases</div><div class="stat">${fmt(p.cases)}</div>`);
+    expect((t.match(/class="card pstat /g) || [])).toHaveLength(5);
+    expect(t).not.toContain('pcases');
     const md = await (await get('/pulse.md')).text();
     expect(md).toContain('## Cases');
     expect(md).toContain(`- Cases: ${fmt(p.cases)} (+${fmt(p.cases_week)} this week) (${fmt(p.cases_own)} first-party, ${fmt(p.cases_curated)} curated)`);
