@@ -315,23 +315,67 @@ export async function leaderboard(db: D1Database, season: string, limit = 50): P
   return r.results;
 }
 
+export interface PulseDay { day: string; raises: number; reports: number; joins: number; muses: number }
+export interface PulseCategory { category: string; raises: number; reports: number }
 export interface Pulse {
   raises: number; reports: number; granted: number; muses: number; joins_today: number; joins_week: number;
+  /** New RAISEs, Reports and Muses today and this week (an event count: a RAISE granted later still happened). */
+  raises_today: number; raises_week: number; reports_today: number; reports_week: number;
+  muses_today: number; muses_week: number; granted_today: number; granted_week: number;
+  /** Public Muses by the client they run in. */
+  muse_code: number; muse: number;
   hot: RaiseRow[]; rising: RaiseRow[]; newest: RaiseRow[]; happening: RaiseRow[];
+  /** The last seven UTC days, oldest first: new RAISEs, new Reports, joins (raise_daily) and new Muses. */
+  daily: PulseDay[];
+  /** Every visible category with its RAISE and Report counts, busiest first. */
+  categories: PulseCategory[];
 }
 export async function pulse(db: D1Database, now: number): Promise<Pulse> {
   const today = dayStr(now);
   const d7 = dayStr(now - 6 * DAY_MS);
-  const [c] = await db.batch<any>([
+  const t0 = now - (now % DAY_MS); // 00:00 UTC today
+  const w0 = t0 - 6 * DAY_MS; // 00:00 UTC six days ago
+  // One batch, one D1 round trip: totals and deltas, categories, the four per-day series, the client split.
+  // Per-day joins come from raise_daily (one row per RAISE per UTC day), covered by the raise_daily_day index
+  // (migration 0013). Nothing here is a snapshot: every number is counted from the tables on each call.
+  const [c, cats, dr, dp, dm, dj, mc] = await db.batch<any>([
     db.prepare(`SELECT
       (SELECT COUNT(*) FROM raises WHERE kind = 'raise' AND hidden = 0 AND granted_at IS NULL) AS raises,
       (SELECT COUNT(*) FROM raises WHERE kind = 'report' AND hidden = 0) AS reports,
       (SELECT COUNT(*) FROM raises WHERE granted_at IS NOT NULL AND hidden = 0) AS granted,
       (SELECT COUNT(*) FROM muses m WHERE ${PUBLIC_MUSE_SQL}) AS muses,
       (SELECT COALESCE(SUM(joins), 0) FROM raise_daily WHERE day = ?) AS joins_today,
-      (SELECT COALESCE(SUM(joins), 0) FROM raise_daily WHERE day >= ?) AS joins_week`).bind(today, d7),
+      (SELECT COALESCE(SUM(joins), 0) FROM raise_daily WHERE day >= ?) AS joins_week,
+      (SELECT COUNT(*) FROM raises WHERE kind = 'raise' AND hidden = 0 AND created_at >= ?) AS raises_today,
+      (SELECT COUNT(*) FROM raises WHERE kind = 'raise' AND hidden = 0 AND created_at >= ?) AS raises_week,
+      (SELECT COUNT(*) FROM raises WHERE kind = 'report' AND hidden = 0 AND created_at >= ?) AS reports_today,
+      (SELECT COUNT(*) FROM raises WHERE kind = 'report' AND hidden = 0 AND created_at >= ?) AS reports_week,
+      (SELECT COUNT(*) FROM muses m WHERE ${PUBLIC_MUSE_SQL} AND m.created_at >= ?) AS muses_today,
+      (SELECT COUNT(*) FROM muses m WHERE ${PUBLIC_MUSE_SQL} AND m.created_at >= ?) AS muses_week,
+      (SELECT COUNT(*) FROM raises WHERE granted_at IS NOT NULL AND hidden = 0 AND granted_at >= ?) AS granted_today,
+      (SELECT COUNT(*) FROM raises WHERE granted_at IS NOT NULL AND hidden = 0 AND granted_at >= ?) AS granted_week`).bind(today, d7, t0, w0, t0, w0, t0, w0, t0, w0),
+    db.prepare(`SELECT category,
+        SUM(CASE WHEN kind = 'raise' THEN 1 ELSE 0 END) AS raises,
+        SUM(CASE WHEN kind = 'report' THEN 1 ELSE 0 END) AS reports
+      FROM raises WHERE hidden = 0 AND category <> '' GROUP BY category`),
+    db.prepare(`SELECT date(created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM raises WHERE hidden = 0 AND kind = 'raise' AND created_at >= ? GROUP BY day`).bind(w0),
+    db.prepare(`SELECT date(created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM raises WHERE hidden = 0 AND kind = 'report' AND created_at >= ? GROUP BY day`).bind(w0),
+    db.prepare(`SELECT date(m.created_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM muses m WHERE ${PUBLIC_MUSE_SQL} AND m.created_at >= ? GROUP BY day`).bind(w0),
+    db.prepare('SELECT day, SUM(joins) AS joins FROM raise_daily WHERE day >= ? GROUP BY day').bind(d7),
+    db.prepare(`SELECT client, COUNT(*) AS n FROM muses m WHERE ${PUBLIC_MUSE_SQL} GROUP BY client`),
   ]);
   const counts = c!.results[0] as Record<string, number>;
+  const categories: PulseCategory[] = (cats!.results as any[])
+    .map((r) => ({ category: r.category as string, raises: Number(r.raises), reports: Number(r.reports) }))
+    .sort((a, b) => b.raises + b.reports - (a.raises + a.reports) || a.category.localeCompare(b.category));
+  const byDay = (rows: any[], key = 'n') => new Map<string, number>(rows.map((r) => [r.day as string, Number(r[key])]));
+  const rDay = byDay(dr!.results as any[]), pDay = byDay(dp!.results as any[]);
+  const mDay = byDay(dm!.results as any[]), jDay = byDay(dj!.results as any[], 'joins');
+  const daily: PulseDay[] = Array.from({ length: 7 }, (_, i) => {
+    const day = dayStr(now - (6 - i) * DAY_MS);
+    return { day, raises: rDay.get(day) ?? 0, reports: pDay.get(day) ?? 0, joins: jDay.get(day) ?? 0, muses: mDay.get(day) ?? 0 };
+  });
+  const clients = new Map<string, number>((mc!.results as any[]).map((r) => [r.client as string, Number(r.n)]));
   // No activity windows or state filters: hot/rising order by their time-decayed formulas over all entries,
   // and `happening` is the five newest Reports (matching the product home's "Happening now" column).
   const [hot, rising, newest, happening] = await Promise.all([
@@ -340,7 +384,12 @@ export async function pulse(db: D1Database, now: number): Promise<Pulse> {
     listRaises(db, { kind: 'raise', sort: 'new', active: 'all', perPage: 5, skipCount: true }, now),
     listRaises(db, { kind: 'report', sort: 'new', active: 'all', perPage: 5, skipCount: true }, now),
   ]);
-  return { ...(counts as any), hot: hot.items, rising: rising.items, newest: newest.items, happening: happening.items };
+  return {
+    ...(counts as any),
+    muse_code: clients.get('Muse Code') ?? 0, muse: clients.get('Muse') ?? 0,
+    hot: hot.items, rising: rising.items, newest: newest.items, happening: happening.items,
+    daily, categories,
+  };
 }
 
 // ---------- writes ----------
