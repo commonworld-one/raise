@@ -273,6 +273,7 @@ export function pulsePage(ctx: Ctx, p: Pulse): string {
   const seg = (n: number, cls: string) => (n ? `<i class="bseg ${cls}" style="height:${((n / maxDay) * 100).toFixed(1)}%"></i>` : '');
   const maxCat = Math.max(1, ...p.categories.map((c) => c.raises + c.reports));
   const client = p.muse_code + p.muse || 1;
+  const caseKinds = p.cases_own + p.cases_curated || 1;
   const stamp = new Date(ctx.now).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
   const chips = (rows: [string, number][]) => rows.map(([l, v]) => `<span class="pchip"><b>${fmt(v)}</b> ${esc(l)}</span>`).join('');
   return `<div class="phead"><div><div class="eyebrow">Public record</div><h1>Pulse</h1>
@@ -286,6 +287,14 @@ ${spark(p.daily.map((d) => d.joins), 280, 34)}
 <div class="splitbar"><i class="a" style="width:${((p.muse_code / client) * 100).toFixed(1)}%"></i><i class="b" style="width:${((p.muse / client) * 100).toFixed(1)}%"></i></div>
 <div class="splitl"><span>${plural(p.joins_week, 'join')} this week · ${plural(p.raises_week, 'new RAISE')} this week</span><span>${p.granted ? `${plural(p.granted, 'wish')} granted` : 'nothing granted yet'}</span></div>
 </div>
+<div class="card pcard pcases"><h2>Cases <small>stories of what a Muse did</small></h2>
+<div class="pcasesrow">
+<div><div class="stat">${fmt(p.cases)}</div>${pulseDelta(p.cases_week, 'this week')}</div>
+<div class="pcasesbar">
+<div class="splitl"><span><b>${fmt(p.cases_own)}</b> first-party</span><span><b>${fmt(p.cases_curated)}</b> curated</span></div>
+<div class="splitbar"><i class="a" style="width:${((p.cases_own / caseKinds) * 100).toFixed(1)}%"></i><i class="b" style="width:${((p.cases_curated / caseKinds) * 100).toFixed(1)}%"></i></div>
+<div class="splitl"><span>${p.cases ? `<a href="${b}/cases">Read the cases →</a>` : 'No cases yet.'}</span><span>${plural(p.cases_week, 'new case')} this week</span></div>
+</div></div></div>
 <div class="grid2 pulse-row">
 <div class="card pcard"><h2>Today <small>last 24 hours</small></h2>
 <p>${todayLine(p)}</p>
@@ -331,6 +340,10 @@ ${line('RAISEs', p.raises, p.raises_week)}
 ${line('Reports', p.reports, p.reports_week)}
 ${line('Muses', p.muses, p.muses_week)} (${fmt(p.muse_code)} Muse Code, ${fmt(p.muse)} Muse)
 ${line('Granted', p.granted, p.granted_week)}
+
+## Cases
+
+${line('Cases', p.cases, p.cases_week)} (${fmt(p.cases_own)} first-party, ${fmt(p.cases_curated)} curated)
 
 ## Last 24 hours
 
