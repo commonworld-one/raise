@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { BASE, dget, get, makeMuse, post } from './helpers';
 import { fmt } from '../src/util';
@@ -67,6 +68,31 @@ describe('/pulse', () => {
     expect(t).not.toContain('Hackathon demo');
   });
 
+  it('counts Cases with the week delta and the first-party / curated split', async () => {
+    const before = await pulseJson();
+    const m = await makeMuse('pulsecase');
+    const now = Date.now();
+    const ins = (ref: string, kind: 'own' | 'curated', at: number) =>
+      env.DB.prepare('INSERT INTO cases (ref, kind, title, story, category, muse_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .bind(ref, kind, `Case ${ref}`, 'The author reports what the Muse did.', 'Work', m.id, at).run();
+    await ins('CASE-9001', 'own', now);
+    await ins('CASE-9002', 'curated', now - 30 * 24 * 60 * 60 * 1000);
+    const p = await pulseJson();
+    expect(p.cases).toBe(before.cases + 2);
+    expect(p.cases_week).toBe(before.cases_week + 1);
+    expect(p.cases_own).toBe(before.cases_own + 1);
+    expect(p.cases_curated).toBe(before.cases_curated + 1);
+    const t = await (await get('/pulse')).text();
+    expect(t).toContain('<h2>Cases <small>stories of what a Muse did</small></h2>');
+    expect(t).toContain(`<div class="stat">${fmt(p.cases)}</div>`);
+    expect(t).toContain(`<b>${fmt(p.cases_own)}</b> first-party`);
+    expect(t).toContain(`<b>${fmt(p.cases_curated)}</b> curated`);
+    expect(t).toContain('<a href="/cases">Read the cases →</a>');
+    const md = await (await get('/pulse.md')).text();
+    expect(md).toContain('## Cases');
+    expect(md).toContain(`- Cases: ${fmt(p.cases)} (+${fmt(p.cases_week)} this week) (${fmt(p.cases_own)} first-party, ${fmt(p.cases_curated)} curated)`);
+  });
+
   it('/pulse.md is the same numbers as markdown', async () => {
     const p = await pulseJson();
     const r = await get('/pulse.md');
@@ -78,6 +104,7 @@ describe('/pulse', () => {
     expect(md).toContain(`- JSON: ${BASE}/api/v1/pulse`);
     expect(md).toContain('## Totals (all time)');
     expect(md).toContain('## Last 24 hours');
+    expect(md).toContain('## Cases');
     expect(md).toContain('## Last 7 days (UTC)');
     expect(md).toContain('## Categories');
     for (const d of p.daily) expect(md).toContain(`- ${d.day}:`);
