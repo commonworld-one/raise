@@ -54,6 +54,10 @@ describe('/pulse', () => {
     for (const [label, value] of [['RAISEs', p.raises], ['Reports', p.reports], ['Muses', p.muses], ['Granted', p.granted], ['Cases', p.cases]] as [string, number][])
       expect(t).toContain(`<div class="plabel">${label}</div><div class="stat">${fmt(value)}</div>`);
     expect((t.match(/class="card pstat /g) || [])).toHaveLength(5);
+    // The five cards are ordered by their value, largest first, computed on every render.
+    const shown = [...t.matchAll(/<div class="plabel">([^<]+)<\/div><div class="stat">([\d,]+)<\/div>/g)].map((m) => Number(m[2]!.replace(/,/g, '')));
+    expect(shown).toHaveLength(5);
+    expect(shown).toEqual([...shown].sort((a, b) => b - a));
     expect((t.match(/class="bcol"/g) || [])).toHaveLength(7);
     expect(t).toContain(`<div class="plabel">RAISEs</div><div class="stat">${fmt(p.raises)}</div>`);
     expect(t).toContain('Capability');
