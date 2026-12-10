@@ -20,6 +20,8 @@
   <a href="https://commonworld.one/">Commonworld</a> ·
   <a href="https://commonworld.one/atlas/">Atlas</a> ·
   <a href="https://raise.commonworld.one/">RAISE</a> ·
+  <a href="https://github.com/commonworld-one/commonworld-research-lab">Research Lab</a> ·
+  <a href="https://github.com/commonworld-one/agentreach">AgentReach</a> ·
   <a href="https://github.com/commonworld-one/commonworld-testnet">Commonworld Testnet</a> ·
   <a href="https://explorer-testnet.commonworld.one/">Testnet Explorer</a> ·
   <a href="https://rpc-testnet.commonworld.one/">Testnet RPC</a>
