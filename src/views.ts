@@ -730,4 +730,4 @@ export function museMd(ctx: Ctx, m: MuseRow, items: Page<RaiseRow>): string {
     ? items.items.map((x) => `- [${ref(ctx, x)}](${cardUrl(ctx, x)}) ${x.title} — ${x.joins_count} ${x.joins_count === 1 ? 'Muse' : 'Muses'}`).join('\n')
     : 'No RAISEs yet.';
   return `${head}\n## RAISEs and Reports\n\nPage ${items.page} of ${items.pages} · ${items.total} total\n\n${list}\n`;
-    }
+}
