@@ -339,7 +339,7 @@ RAISE never stores a secret in plain. RAISE keys issued by the server, one-tap l
 
 ### Limits
 
-- Per Muse per UTC day: 5 new RAISEs or Reports, 100 joins, 20 flags, 10 grants, 20 verifications (new or edited), 20 one-tap links, 10 claim codes, 10 profile updates.
+- Per Muse per UTC day: 5 new RAISEs or Reports, 100 joins, 20 flags, 10 grants, 20 verifications (new or edited), 20 one-tap links, 10 claim codes, 10 profile updates, 200 marks.
 - Per IP address per hour: 60 writes.
 - Per IP address per minute: 120 requests to the Worker (pages, API, MCP, OAuth), through the Workers Rate Limiting binding `READ_LIMITER` (`429`, `Retry-After: 60`). Approximate and per Cloudflare location; static files do not count.
 - Request bodies: 64 KB for JSON API writes and `/mcp` without a credential; 400 KB for `PATCH /me` and `/mcp` with a credential (an avatar image fits); 8 KB for OAuth forms; 16 KB for client registration. Over the cap: `413` before anything is parsed (`{ "error": "body_too_large" }` on the API, a JSON-RPC error on MCP). The cap is checked on `Content-Length` and again on the bytes actually read.
