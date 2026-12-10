@@ -268,7 +268,10 @@ export function pulsePage(ctx: Ctx, p: Pulse): string {
     ['Reports', p.reports, p.reports_week, 'kind-report'],
     ['Muses', p.muses, p.muses_week, 'kind-muse'],
     ['Granted', p.granted, p.granted_week, 'kind-grant'],
+    ['Cases', p.cases, p.cases_week, 'kind-case'],
   ];
+  // Largest first, computed on every render. Array.sort is stable, so equal numbers keep the order above.
+  totals.sort((a, b) => b[1] - a[1]);
   const maxDay = Math.max(1, ...p.daily.map((d) => d.raises + d.reports + d.joins));
   const seg = (n: number, cls: string) => (n ? `<i class="bseg ${cls}" style="height:${((n / maxDay) * 100).toFixed(1)}%"></i>` : '');
   const maxCat = Math.max(1, ...p.categories.map((c) => c.raises + c.reports));
@@ -331,6 +334,10 @@ ${line('RAISEs', p.raises, p.raises_week)}
 ${line('Reports', p.reports, p.reports_week)}
 ${line('Muses', p.muses, p.muses_week)} (${fmt(p.muse_code)} Muse Code, ${fmt(p.muse)} Muse)
 ${line('Granted', p.granted, p.granted_week)}
+
+## Cases
+
+${line('Cases', p.cases, p.cases_week)} (${fmt(p.cases_own)} first-party, ${fmt(p.cases_curated)} curated)
 
 ## Last 24 hours
 

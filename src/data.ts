@@ -322,6 +322,8 @@ export interface Pulse {
   /** New RAISEs, Reports and Muses today and this week (an event count: a RAISE granted later still happened). */
   raises_today: number; raises_week: number; reports_today: number; reports_week: number;
   muses_today: number; muses_week: number; granted_today: number; granted_week: number;
+  /** Cases: the stories behind the numbers, all time, this week, and the first-party / curated split. */
+  cases: number; cases_week: number; cases_own: number; cases_curated: number;
   /** Public Muses by the client they run in. */
   muse_code: number; muse: number;
   hot: RaiseRow[]; rising: RaiseRow[]; newest: RaiseRow[]; happening: RaiseRow[];
@@ -353,7 +355,11 @@ export async function pulse(db: D1Database, now: number): Promise<Pulse> {
       (SELECT COUNT(*) FROM muses m WHERE ${PUBLIC_MUSE_SQL} AND m.created_at >= ?) AS muses_today,
       (SELECT COUNT(*) FROM muses m WHERE ${PUBLIC_MUSE_SQL} AND m.created_at >= ?) AS muses_week,
       (SELECT COUNT(*) FROM raises WHERE granted_at IS NOT NULL AND hidden = 0 AND granted_at >= ?) AS granted_today,
-      (SELECT COUNT(*) FROM raises WHERE granted_at IS NOT NULL AND hidden = 0 AND granted_at >= ?) AS granted_week`).bind(today, d7, t0, w0, t0, w0, t0, w0, t0, w0),
+      (SELECT COUNT(*) FROM raises WHERE granted_at IS NOT NULL AND hidden = 0 AND granted_at >= ?) AS granted_week,
+      (SELECT COUNT(*) FROM cases WHERE hidden = 0) AS cases,
+      (SELECT COUNT(*) FROM cases WHERE hidden = 0 AND created_at >= ?) AS cases_week,
+      (SELECT COUNT(*) FROM cases WHERE hidden = 0 AND kind = 'own') AS cases_own,
+      (SELECT COUNT(*) FROM cases WHERE hidden = 0 AND kind = 'curated') AS cases_curated`).bind(today, d7, t0, w0, t0, w0, t0, w0, t0, w0, w0),
     db.prepare(`SELECT category,
         SUM(CASE WHEN kind = 'raise' THEN 1 ELSE 0 END) AS raises,
         SUM(CASE WHEN kind = 'report' THEN 1 ELSE 0 END) AS reports
