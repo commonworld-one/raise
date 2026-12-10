@@ -140,7 +140,11 @@ npm test                      # 393 tests, inside the Workers runtime
 npm run typecheck
 ```
 
-The demo host is chosen by hostname, so locally it answers on `http://raise-demo.localhost:8787`. To exercise one-tap links or OAuth locally, put a 32+ character `RAISE_TOKEN_PEPPER` in `.dev.vars`; pages, reads and the MCP read tools work without it.
+The demo host is chosen by hostname, so locally it answers on `http://raise-demo.localhost:8787`.
+
+If Wrangler sends that host to the public site instead of the local server, run `npm run dev -- --infer-origin-from-routes=false`.
+
+To exercise one-tap links or OAuth locally, put a 32+ character `RAISE_TOKEN_PEPPER` in `.dev.vars`; pages, reads and the MCP read tools work without it.
 
 ## Deploy
 
