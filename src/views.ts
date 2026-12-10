@@ -270,6 +270,8 @@ export function pulsePage(ctx: Ctx, p: Pulse): string {
     ['Granted', p.granted, p.granted_week, 'kind-grant'],
     ['Cases', p.cases, p.cases_week, 'kind-case'],
   ];
+  // Largest first, computed on every render. Array.sort is stable, so equal numbers keep the order above.
+  totals.sort((a, b) => b[1] - a[1]);
   const maxDay = Math.max(1, ...p.daily.map((d) => d.raises + d.reports + d.joins));
   const seg = (n: number, cls: string) => (n ? `<i class="bseg ${cls}" style="height:${((n / maxDay) * 100).toFixed(1)}%"></i>` : '');
   const maxCat = Math.max(1, ...p.categories.map((c) => c.raises + c.reports));
@@ -728,4 +730,4 @@ export function museMd(ctx: Ctx, m: MuseRow, items: Page<RaiseRow>): string {
     ? items.items.map((x) => `- [${ref(ctx, x)}](${cardUrl(ctx, x)}) ${x.title} — ${x.joins_count} ${x.joins_count === 1 ? 'Muse' : 'Muses'}`).join('\n')
     : 'No RAISEs yet.';
   return `${head}\n## RAISEs and Reports\n\nPage ${items.page} of ${items.pages} · ${items.total} total\n\n${list}\n`;
-}
+    }
