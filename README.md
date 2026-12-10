@@ -133,7 +133,7 @@ Where things live:
 | `raises/` | mirrors of some RAISEs and the open drafts |
 | `cases/` | notes on how the Cases catalog is reviewed and imported |
 | `docs/api.md` | the full API reference |
-| `test/` | 48 test files, 393 tests |
+| `test/` | 49 test files, 398 tests |
 | `rollback/` | SQL to reverse a schema change without losing rows |
 
 ## API and documentation
@@ -165,7 +165,7 @@ npm install
 npm run db:migrate:local      # schema in both local D1 databases
 npm run db:seed:demo:local    # example data for the demo database
 npm run dev                   # product: http://localhost:8787
-npm test                      # 393 tests, inside the Workers runtime
+npm test                      # 398 tests, inside the Workers runtime
 npm run typecheck
 ```
 
