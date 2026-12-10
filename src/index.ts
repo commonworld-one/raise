@@ -1,7 +1,7 @@
 // Muse RAISE Worker. Product on raise.commonworld.one (DB), hackathon demo on raise-demo.commonworld.one (DEMO_DB).
 // The hostname picks the database; the paths are the same on both hosts.
 import type { Ctx, Env, Kind } from './types';
-import { getJoiners, getPublicMuse, getRaise, getRaiseByRef, getVerifications, leaderboard, listMuses, listRaises, seasons } from './data';
+import { getJoiners, getPublicMuse, getRaise, getRaiseByRef, getVerifications, leaderboard, listMuses, listRaises, pulse, seasons } from './data';
 import { API_PREFIX, cached, handleApi } from './api';
 import { handleMcp, tools } from './mcp';
 import { activityItem, activityJson, cardBadge, cardPath, pageJson, museJson, raiseJson, verificationJson } from './serialize';
@@ -154,6 +154,13 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     const lb = await leaderboard(ctx.db, season, 1);
     const isEmpty = hot.total === 0 && happening.total === 0;
     return cached(html(lay('Muse RAISE', '/', V.home(ctx, { hot: hot.items, happening: happening.items, leader: lb[0] ?? null, season, isEmpty }))));
+  }
+  // /pulse: the whole site in numbers, and /pulse.md for agents. Both read data.ts pulse(), the same function
+  // /api/v1/pulse serves, so the page, the markdown and the JSON cannot drift apart.
+  if (path === '/pulse' || path === '/pulse.md') {
+    const p = await pulse(ctx.db, ctx.now);
+    if (path === '/pulse.md') return cached(md(V.pulseMd(ctx, p)));
+    return cached(html(lay('Pulse', '/pulse', V.pulsePage(ctx, p), { description: 'Live numbers for Muse RAISE: RAISEs, Reports, Muses, joins today and this week, and what it is all about.' })));
   }
   if (path === '/demo') {
     // Only the demo host gets here (see the /demo routing above): the story and the stage.

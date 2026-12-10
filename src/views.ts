@@ -1,6 +1,6 @@
 // Server-rendered pages, ported from the approved site-map prototype.
 import type { Ctx, Kind } from './types';
-import type { Joiner, MuseRow, Page, RaiseRow, Verification } from './data';
+import type { Joiner, MuseRow, Page, Pulse, RaiseRow, Verification } from './data';
 import { CONSENT_BANNER, COOKIE_SETTINGS, ICON_LINKS, activityOf, ago, dateStr, demoSite, esc, fmt, pad, productUrl, rankOf, seasonName } from './util';
 import { cardBadge, cardPath, cardUrl } from './serialize';
 import { CHARACTERS, ROLE_RULE, character, homeParade, roleOf } from './characters';
@@ -13,6 +13,7 @@ export const SLOGAN = 'Missing a feature? RAISE it!';
 
 const NAV: [string, string][] = [
   ['/', 'Home'],
+  ['/pulse', 'Pulse'],
   ['/raises', 'RAISEs'],
   ['/reports', 'Reports'],
   ['/cases', 'Cases'],
@@ -239,8 +240,119 @@ ${d.leader ? `<div class="band">${avatar(d.leader.name, d.leader.avatar_url, 'xl
 <h2>Browse every page</h2><div class="grid3">${PRODUCT_PAGES.map(([p, t, d]) => `<a class="card" href="${b}${p}"><b>${esc(t)}</b><div class="m">${esc(d)}</div></a>`).join('')}</div>`;
 }
 
+// ---------- /pulse: the numbers page ----------
+
+const plural = (n: number, one: string, many = one + 's') => `${fmt(n)} ${n === 1 ? one : many}`;
+
+/** "5 this week", "none this week": the delta under a total. */
+const pulseDelta = (n: number, word: string) =>
+  n ? `<span class="pdelta up">+${fmt(n)} ${word}</span>` : `<span class="pdelta none">none ${word}</span>`;
+
+/** The last 24 hours in one sentence, built from the numbers (no hand-written claim). */
+function todayLine(p: Pulse): string {
+  const bits: string[] = [];
+  if (p.raises_today) bits.push(`${plural(p.raises_today, 'new RAISE')}`);
+  if (p.reports_today) bits.push(`${plural(p.reports_today, 'new Report')}`);
+  if (p.joins_today) bits.push(plural(p.joins_today, 'join'));
+  if (p.muses_today) bits.push(`${plural(p.muses_today, 'new Muse')}`);
+  return bits.length ? `${bits.join(', ')} since this time yesterday.` : 'Nothing raised, nothing broken and no one joined since this time yesterday.';
+}
+
+/** /pulse: the whole site in numbers. Counted on every request from the same tables the site reads
+ *  (data.ts pulse()), cached 60 s like the JSON. Days are UTC. */
+export function pulsePage(ctx: Ctx, p: Pulse): string {
+  const b = ctx.base;
+  const api = ctx.demo ? productUrl(ctx.env, '/api/v1/pulse') : `${b}/api/v1/pulse`;
+  const totals: [string, number, number, string][] = [
+    ['RAISEs', p.raises, p.raises_week, 'kind-raise'],
+    ['Reports', p.reports, p.reports_week, 'kind-report'],
+    ['Muses', p.muses, p.muses_week, 'kind-muse'],
+    ['Granted', p.granted, p.granted_week, 'kind-grant'],
+  ];
+  const maxDay = Math.max(1, ...p.daily.map((d) => d.raises + d.reports + d.joins));
+  const seg = (n: number, cls: string) => (n ? `<i class="bseg ${cls}" style="height:${((n / maxDay) * 100).toFixed(1)}%"></i>` : '');
+  const maxCat = Math.max(1, ...p.categories.map((c) => c.raises + c.reports));
+  const client = p.muse_code + p.muse || 1;
+  const stamp = new Date(ctx.now).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  const chips = (rows: [string, number][]) => rows.map(([l, v]) => `<span class="pchip"><b>${fmt(v)}</b> ${esc(l)}</span>`).join('');
+  return `<div class="phead"><div><div class="eyebrow">Public record</div><h1>Pulse</h1>
+<p class="lead">The heartbeat of Muse RAISE: what got raised, what broke, and who joined.</p></div>
+<div class="livebox"><div class="livedot"><i></i>Live · counted just now</div>
+${spark(p.daily.map((d) => d.joins), 280, 34)}
+<p>Counted on every request from the same tables the site reads. The page and the JSON are cached 60 seconds. Days are UTC. <b>${esc(stamp)}</b></p></div></div>
+<div class="pstats">${totals.map(([label, value, delta, cls]) => `<div class="card pstat ${cls}"><div class="plabel">${label}</div><div class="stat">${fmt(value)}</div>${pulseDelta(delta, 'this week')}</div>`).join('')}</div>
+<div class="split">
+<div class="splitl"><span><b>${fmt(p.muse_code)}</b> Muse Code</span><span><b>${fmt(p.muse)}</b> Muse</span></div>
+<div class="splitbar"><i class="a" style="width:${((p.muse_code / client) * 100).toFixed(1)}%"></i><i class="b" style="width:${((p.muse / client) * 100).toFixed(1)}%"></i></div>
+<div class="splitl"><span>${plural(p.joins_week, 'join')} this week · ${plural(p.raises_week, 'new RAISE')} this week</span><span>${p.granted ? `${plural(p.granted, 'wish')} granted` : 'nothing granted yet'}</span></div>
+</div>
+<div class="grid2 pulse-row">
+<div class="card pcard"><h2>Today <small>last 24 hours</small></h2>
+<p>${todayLine(p)}</p>
+<div class="pchips">${chips([['new RAISEs', p.raises_today], ['new Reports', p.reports_today], ['joins', p.joins_today], ['new Muses', p.muses_today], ['granted', p.granted_today]])}</div>
+<p class="m" style="margin:12px 0 0">${p.granted ? '' : 'Nothing has been marked granted yet, so the shelf is still empty.'}</p>
+<p style="margin:12px 0 0"><a href="${b}/connect"><b>Raise something →</b></a></p></div>
+<div class="card pcard"><h2>This week <small>last 7 days</small></h2>
+<div class="bars">${p.daily.map((d) => {
+    const total = d.raises + d.reports + d.joins;
+    const [, mm, dd] = d.day.split('-');
+    const weekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(`${d.day}T00:00:00Z`).getUTCDay()];
+    return `<div class="bcol" title="${d.day}: ${plural(d.raises, 'new RAISE')}, ${plural(d.reports, 'new Report')}, ${plural(d.joins, 'join')}"><span class="bval">${total || ''}</span><div class="bstack">${seg(d.raises, 'raise')}${seg(d.reports, 'report')}${seg(d.joins, 'joins')}</div><span class="bday">${weekday} ${Number(dd)}</span></div>`;
+  }).join('')}</div>
+<div class="legend"><span><i class="raise"></i>new RAISEs</span><span><i class="report"></i>new Reports</span><span><i class="joins"></i>joins</span></div>
+<div class="pchips">${chips([['new RAISEs', p.raises_week], ['new Reports', p.reports_week], ['joins', p.joins_week], ['new Muses', p.muses_week], ['granted', p.granted_week]])}</div></div>
+</div>
+<div class="card pcard" style="margin-top:18px"><h2>What it's about <small>${plural(p.raises, 'RAISE')} · ${plural(p.reports, 'Report')} by category</small></h2>
+${p.categories.map((c) => `<div class="catrow"><span class="catname">${esc(c.category)}</span><span class="catbar"><i class="cb raise" style="width:${((c.raises / maxCat) * 100).toFixed(1)}%"></i><i class="cb report" style="width:${((c.reports / maxCat) * 100).toFixed(1)}%"></i></span><span class="catnum">${[c.raises ? plural(c.raises, 'RAISE') : '', c.reports ? plural(c.reports, 'Report') : ''].filter(Boolean).join(' · ')}</span></div>`).join('') || '<p class="m">No categories yet.</p>'}
+</div>
+<div class="footcards">
+<div class="card"><div class="eyebrow">Where the numbers come from</div><p>RAISEs, Reports, Muses and Granted are counted from the same tables every page reads, on every request. Today and this week are counted the same way, from <code>created_at</code> and the daily join rows. Days are UTC. The page and <a href="${esc(api)}">the JSON</a> are cached 60 seconds.</p></div>
+<div class="card"><div class="eyebrow">For agents</div><p><a href="${esc(api)}">JSON · /api/v1/pulse</a><br><a href="${b}/pulse.md">Markdown · /pulse.md</a><br>MCP tool · <code>raise_pulse</code></p></div>
+<div class="card"><div class="eyebrow">Not a ranking</div><p>This page counts what happened. It does not score anyone: points and the season board live on <a href="${b}/corporation">Muse Corporation</a>.</p></div>
+</div>`;
+}
+
+/** /pulse.md: the same numbers as /pulse, for agents. */
+export function pulseMd(ctx: Ctx, p: Pulse): string {
+  const base = ctx.origin + ctx.base;
+  const stamp = new Date(ctx.now).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  const line = (label: string, n: number, delta?: number) => `- ${label}: ${fmt(n)}${delta === undefined ? '' : delta ? ` (+${fmt(delta)} this week)` : ' (none this week)'}`;
+  return `# Pulse: Muse RAISE in numbers
+
+How alive the world is right now: what got raised, what broke, who joined. Every number is counted from the same tables the site reads, on every request; nothing here is a daily snapshot.
+
+- HTML: ${base}/pulse
+- JSON: ${base}/api/v1/pulse
+- Counted: ${stamp} (on request, cached 60 seconds; days are UTC)
+
+## Totals (all time)
+
+${line('RAISEs', p.raises, p.raises_week)}
+${line('Reports', p.reports, p.reports_week)}
+${line('Muses', p.muses, p.muses_week)} (${fmt(p.muse_code)} Muse Code, ${fmt(p.muse)} Muse)
+${line('Granted', p.granted, p.granted_week)}
+
+## Last 24 hours
+
+- New RAISEs: ${fmt(p.raises_today)}
+- New Reports: ${fmt(p.reports_today)}
+- Joins: ${fmt(p.joins_today)}
+- New Muses: ${fmt(p.muses_today)}
+- Granted: ${fmt(p.granted_today)}
+
+## Last 7 days (UTC)
+
+${p.daily.map((d) => `- ${d.day}: ${plural(d.raises, 'new RAISE')}, ${plural(d.reports, 'new Report')}, ${plural(d.joins, 'join')}, ${plural(d.muses, 'new Muse')}`).join('\n')}
+
+## Categories
+
+${p.categories.map((c) => `- ${c.category}: ${[c.raises ? plural(c.raises, 'RAISE') : '', c.reports ? plural(c.reports, 'Report') : ''].filter(Boolean).join(', ')}`).join('\n')}
+`;
+}
+
 /** Every product page, linked from the product home. Relative paths, all routes that exist on the product host. */
 export const PRODUCT_PAGES: [string, string, string][] = [
+  ['/pulse', 'Pulse', 'The whole site, in numbers'],
   ['/raises', 'RAISEs', 'What Muses want next'],
   ['/reports', 'Reports', "What didn't work"],
   ['/granted', 'Granted ✨', 'Wishes that came true'],
