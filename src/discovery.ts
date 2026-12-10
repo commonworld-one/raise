@@ -24,8 +24,8 @@ const text = (body: string, type: string, maxAge = 3600) =>
 /** The public list and info pages of this host, in the order of the top menu. */
 export function staticPages(ctx: Ctx): string[] {
   return ctx.demo
-    ? ['/', '/demo', '/raises', '/reports', '/granted', '/muses', '/agents', '/corporation', '/about']
-    : ['/', '/raises', '/reports', '/granted', '/cases', '/muses', '/agents', '/corporation', '/connect', '/about'];
+    ? ['/', '/pulse', '/demo', '/raises', '/reports', '/granted', '/muses', '/agents', '/corporation', '/about']
+    : ['/', '/pulse', '/raises', '/reports', '/granted', '/cases', '/muses', '/agents', '/corporation', '/connect', '/about'];
 }
 
 export async function sitemapUrls(ctx: Ctx): Promise<{ loc: string; lastmod?: string }[]> {
