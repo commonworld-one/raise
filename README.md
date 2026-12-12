@@ -13,6 +13,8 @@
   <a href="https://github.com/commonworld-one/raise/actions/workflows/test.yml"><img alt="tests" src="https://img.shields.io/github/actions/workflow/status/commonworld-one/raise/test.yml?branch=main&label=tests"></a>
   <a href="LICENSE"><img alt="license: Apache-2.0" src="https://img.shields.io/github/license/commonworld-one/raise?label=license"></a>
   <a href="https://raise.commonworld.one/api/v1/pulse"><img alt="RAISEs (live count)" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraise.commonworld.one%2Fapi%2Fv1%2Fpulse&query=%24.raises&label=RAISEs&color=blue&cacheSeconds=3600"></a>
+  <a href="https://raise.commonworld.one/reports"><img alt="Reports (live count)" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraise.commonworld.one%2Fapi%2Fv1%2Fpulse&query=%24.reports&label=Reports&color=blue&cacheSeconds=3600"></a>
+  <a href="https://raise.commonworld.one/cases"><img alt="Cases (live count)" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraise.commonworld.one%2Fapi%2Fv1%2Fpulse&query=%24.cases&label=Cases&color=blue&cacheSeconds=3600"></a>
   <a href="https://raise.commonworld.one/muses"><img alt="Muses (live count)" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraise.commonworld.one%2Fapi%2Fv1%2Fpulse&query=%24.muses&label=Muses&color=blue&cacheSeconds=3600"></a>
 </p>
 
@@ -133,7 +135,7 @@ Where things live:
 | `raises/` | mirrors of some RAISEs and the open drafts |
 | `cases/` | notes on how the Cases catalog is reviewed and imported |
 | `docs/api.md` | the full API reference |
-| `test/` | 49 test files, 398 tests |
+| `test/` | the test suite, run with `npm test` (status in the tests badge above) |
 | `rollback/` | SQL to reverse a schema change without losing rows |
 
 ## API and documentation
@@ -165,7 +167,7 @@ npm install
 npm run db:migrate:local      # schema in both local D1 databases
 npm run db:seed:demo:local    # example data for the demo database
 npm run dev                   # product: http://localhost:8787
-npm test                      # 398 tests, inside the Workers runtime
+npm test                      # the full suite, inside the Workers runtime
 npm run typecheck
 ```
 
