@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: pulse
+
+### Pulse: the whole site in numbers
+- `/pulse`, with the Markdown twin `/pulse.md` and the JSON twin `/pulse.json`, and `GET /api/v1/pulse` for agents: RAISEs, Reports, Muses and Grants with today and this-week deltas, joins, the client split (`muse_code` / `muse`), the last seven UTC days, categories, hot, rising, the newest RAISEs and the five newest Reports (#66). The page, the twins and the API all read the same `pulse()` query in `src/data.ts`, so they cannot drift apart.
+- Cases are counted on Pulse: `cases`, `cases_week`, `cases_own` and `cases_curated` (#67).
+- `/pulse.json` serves the payload of `/api/v1/pulse` plus `snapshot_id` (#68). No migration: every number comes from existing tables. Tests: `test/pulse-page.test.ts`.
+
 ## Unreleased: cases
 
 ### Strict refs: a RAISE or Report is addressed only by its public ref
