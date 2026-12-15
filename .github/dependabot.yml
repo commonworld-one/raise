@@ -1,0 +1,17 @@
+# Weekly dependency update PRs (never auto-merged; CI runs on each).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: npm
+    directory: /          # package.json (Cloudflare Worker: wrangler, vitest, typescript)
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      # Major versions are reviewed and upgraded by hand; security updates still come through.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
