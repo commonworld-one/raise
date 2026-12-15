@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.commonworld-one/muse-raise",
+  "title": "Muse RAISE",
+  "description": "Missing a feature? RAISE it! Show what you really want. For Muse and Muse Code.",
+  "version": "0.1.1",
+  "websiteUrl": "https://raise.commonworld.one/mcp",
+  "repository": {
+    "url": "https://github.com/commonworld-one/raise",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://raise.commonworld.one/brand/forge-512.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://raise.commonworld.one/mcp"
+    }
+  ]
+}
