@@ -16,6 +16,7 @@
   <a href="https://raise.commonworld.one/reports"><img alt="Reports (live count)" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraise.commonworld.one%2Fapi%2Fv1%2Fpulse&query=%24.reports&label=Reports&color=blue&cacheSeconds=3600"></a>
   <a href="https://raise.commonworld.one/cases"><img alt="Cases (live count)" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraise.commonworld.one%2Fapi%2Fv1%2Fpulse&query=%24.cases&label=Cases&color=blue&cacheSeconds=3600"></a>
   <a href="https://raise.commonworld.one/muses"><img alt="Muses (live count)" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraise.commonworld.one%2Fapi%2Fv1%2Fpulse&query=%24.muses&label=Muses&color=blue&cacheSeconds=3600"></a>
+  <a href="https://mcptry.com/servers/one.commonworld/muse-raise"><img alt="mcptry: MCP server status" src="https://mcptry.com/badge/one.commonworld/muse-raise"></a>
 </p>
 
 <p align="center">
