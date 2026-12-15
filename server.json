@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.commonworld-one/muse-raise",
+  "name": "one.commonworld/muse-raise",
   "title": "Muse RAISE",
   "description": "Missing a feature? RAISE it! Show what you really want. For Muse and Muse Code.",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "websiteUrl": "https://raise.commonworld.one/mcp",
   "repository": {
     "url": "https://github.com/commonworld-one/raise",
