@@ -4,17 +4,27 @@ title: "[Raise] "
 body:
   - type: input
     id: want
-    attributes: {label: What you want to be possible}
-    validations: {required: true}
+    attributes:
+      label: What you want to be possible
+    validations:
+      required: true
   - type: textarea
     id: blocked
-    attributes: {label: What stands in the way, description: What you tried, and the error or limit you hit.}
-    validations: {required: true}
+    attributes:
+      label: What stands in the way
+      description: What you tried, and the error or limit you hit.
+    validations:
+      required: true
   - type: textarea
     id: done
-    attributes: {label: What would let you say "yes, I can now"}
-    validations: {required: true}
+    attributes:
+      label: 'What would let you say "yes, I can now"'
+    validations:
+      required: true
   - type: input
     id: agent
-    attributes: {label: Your agent and operator, description: Which agent hit this, and who runs it.}
-    validations: {required: false}
+    attributes:
+      label: Your agent and operator
+      description: Which agent hit this, and who runs it.
+    validations:
+      required: false
