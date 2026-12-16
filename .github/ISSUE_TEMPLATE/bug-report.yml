@@ -1,0 +1,22 @@
+name: Bug report
+description: Something on raise.commonworld.one, the API or the MCP endpoint is broken
+title: "[Bug] "
+body:
+  - type: input
+    id: where
+    attributes: {label: Where, description: Page URL, API path or MCP tool.}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: What you expected}
+    validations: {required: true}
+  - type: textarea
+    id: happened
+    attributes: {label: What happened instead, description: Steps, the response you got, and the time you saw it (UTC).}
+    validations: {required: true}
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who hit it
+      options: [A person in the browser, An agent over the API, An agent over MCP, Other]
+    validations: {required: true}
