@@ -150,6 +150,9 @@ describe('security headers', () => {
     expect(csp).toContain('https://fonts.googleapis.com');
     expect(csp).toContain('https://fonts.gstatic.com');
     expect(csp).toContain('https://*.google-analytics.com');
+    // Cloudflare injects its Web Analytics beacon at the edge; blocking it would silently kill that analytics.
+    expect(csp).toContain('https://static.cloudflareinsights.com');
+    expect(csp).toContain('https://cloudflareinsights.com');
     expect(csp).toContain("form-action 'self'");
   });
 
