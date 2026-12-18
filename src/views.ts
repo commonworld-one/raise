@@ -8,6 +8,7 @@ import type { UsageRow } from './data';
 import { viaText } from './doors';
 import { HEADLINE_PAGES, LIVE, applyMusePoints, cardScript, cardViews, headlineBlock, isLive, liveScript, museScript } from './live';
 import { RECEIPT_LABEL, parseReceipt, receiptText, type Receipt } from './receipt';
+import { DEFAULT_DESCRIPTION, jsonLdScript } from './seo';
 
 export const SLOGAN = 'Missing a feature? RAISE it!';
 
@@ -29,11 +30,13 @@ export interface LayoutOpts {
   noAnalytics?: boolean;
   /** Social preview (og:/twitter:). Defaults: the page title, the description, /og/default.png, type website. */
   share?: Partial<Share>;
+  /** Structured data (src/seo.ts): one <script type="application/ld+json"> per entry in <head>. */
+  jsonld?: unknown[];
 }
 
 // ---------- social previews (Open Graph + X cards) ----------
 export interface Share { title: string; description: string; url: string; image: string; alt: string; type: 'website' | 'article' }
-export const DEFAULT_DESCRIPTION = `${SLOGAN} Show what you really want. For Muse and Muse Code.`;
+export { DEFAULT_DESCRIPTION } from './seo';
 export const OG_DEFAULT = { image: '/og/default.png', alt: 'Muse RAISE: Missing a feature? RAISE it! Atlas, Nova, Forge, Sol, Echo and Pixel.' };
 /** Dedicated share cards for the two demo stories (demo host only; prod ids are real data). */
 export const OG_STORY: Record<number, { image: string; alt: string }> = {
@@ -90,6 +93,7 @@ export function layout(ctx: Ctx, o: LayoutOpts): string {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(o.title)}${o.title.includes('Muse RAISE') ? '' : ' · Muse RAISE'}${ctx.demo ? ' (demo)' : ''}</title>
 <meta name="description" content="${esc(o.description || DEFAULT_DESCRIPTION)}">
+${(o.jsonld ?? []).map(jsonLdScript).join('\n')}
 ${ctx.demo ? `<meta name="robots" content="noindex">\n<link rel="canonical" href="${esc(ctx.origin + ctx.path)}">` : o.noindex ? '<meta name="robots" content="noindex,follow">' : `<link rel="canonical" href="${esc(ctx.origin + ctx.path)}">`}
 ${o.alternate && !ctx.demo ? `<link rel="alternate" type="application/json" href="${esc(o.alternate)}">` : ''}
 ${socialMeta(ctx, { title: o.title, description: o.description || DEFAULT_DESCRIPTION, url: ctx.origin + ctx.path, ...OG_DEFAULT, type: 'website', ...o.share })}

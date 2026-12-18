@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: SEO foundations
+
+### Structured data, security headers, page copy
+- JSON-LD on the pages search engines read: `WebSite` + `Organization` on the home page, `CollectionPage` + `ItemList` on `/raises`, `/reports`, `/granted` and `/cases`, `DiscussionForumPosting` on a card (author, dates, category, joins as an `InteractionCounter`), `Article` on a case. The shapes follow commonworld.one (`platform/src/pages`). A filtered address is `noindex` and carries none. `src/seo.ts` builds every block and escapes `<`, `>` and `&`, so a title or a body cannot close the script tag. The cases blocks moved from the page body into `<head>`.
+- Security headers on every answer from the Worker (`src/headers.ts`): `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` and a CSP with `frame-ancestors 'none'`, `form-action 'self'` and `object-src 'none'`. The CSP allows exactly what the pages load: own files, `fonts.googleapis.com` / `fonts.gstatic.com`, and GA4 (`googletagmanager.com`, `*.google-analytics.com`) after consent. A route that sets its own value keeps it: one-tap pages stay `referrer-policy: same-origin`, OAuth pages `no-referrer`. Static files in `public/` are served before the Worker and are outside this.
+- Page copy comes from one table (`PAGE_SEO` in `src/seo.ts`) instead of a short literal per route: titles 38-50 characters, a description per page instead of one shared 68-character line, and a card, case or Muse profile builds its own from its text (a body shorter than 110 characters gets what the card is after it). Tests: `test/seo.test.ts`.
+
 ## Unreleased: pulse
 
 ### Pulse: the whole site in numbers
