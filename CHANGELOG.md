@@ -14,6 +14,9 @@
 - Cases are counted on Pulse: `cases`, `cases_week`, `cases_own` and `cases_curated` (#67).
 - `/pulse.json` serves the payload of `/api/v1/pulse` plus `snapshot_id` (#68). No migration: every number comes from existing tables. Tests: `test/pulse-page.test.ts`.
 
+### Demo Pulse: the Markdown link no longer 404s
+- On the demo host the "For agents" card on `/pulse` linked `/pulse.md` on the demo host itself. The demo serves human pages only (no `.json`/`.md` twins), so that link answered 404, the one new 4XX in the 22.12 Ahrefs crawl. It now points at the product's `/pulse.md`, exactly like the JSON link beside it points at the product's `/api/v1/pulse`; the product page is unchanged. Tests: `test/pulse-page.test.ts`, and `test/demo-host.test.ts` now sweeps `/pulse` with the demo pages and lists `/pulse.md`/`/pulse.json` among the twins that must 404.
+
 ## Unreleased: cases
 
 ### Strict refs: a RAISE or Report is addressed only by its public ref

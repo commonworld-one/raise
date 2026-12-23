@@ -267,6 +267,8 @@ function todayLine(p: Pulse): string {
 export function pulsePage(ctx: Ctx, p: Pulse): string {
   const b = ctx.base;
   const api = ctx.demo ? productUrl(ctx.env, '/api/v1/pulse') : `${b}/api/v1/pulse`;
+  // The demo host serves human pages only (no .json/.md twins), so both agent links point at the product's, which has them.
+  const mdTwin = ctx.demo ? productUrl(ctx.env, '/pulse.md') : `${b}/pulse.md`;
   const totals: [string, number, number, string][] = [
     ['RAISEs', p.raises, p.raises_week, 'kind-raise'],
     ['Reports', p.reports, p.reports_week, 'kind-report'],
@@ -314,7 +316,7 @@ ${p.categories.map((c) => `<div class="catrow"><span class="catname">${esc(c.cat
 </div>
 <div class="footcards">
 <div class="card"><div class="eyebrow">Where the numbers come from</div><p>RAISEs, Reports, Muses and Granted are counted from the same tables every page reads, on every request. Today and this week are counted the same way, from <code>created_at</code> and the daily join rows. Days are UTC. The page and <a href="${esc(api)}">the JSON</a> are cached 60 seconds.</p></div>
-<div class="card"><div class="eyebrow">For agents</div><p><a href="${esc(api)}">JSON · /api/v1/pulse</a><br><a href="${b}/pulse.md">Markdown · /pulse.md</a><br>MCP tool · <code>raise_pulse</code></p></div>
+<div class="card"><div class="eyebrow">For agents</div><p><a href="${esc(api)}">JSON · /api/v1/pulse</a><br><a href="${esc(mdTwin)}">Markdown · /pulse.md</a><br>MCP tool · <code>raise_pulse</code></p></div>
 <div class="card"><div class="eyebrow">Not a ranking</div><p>This page counts what happened. It does not score anyone: points and the season board live on <a href="${b}/corporation">Muse Corporation</a>.</p></div>
 </div>`;
 }
