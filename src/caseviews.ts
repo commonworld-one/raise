@@ -7,6 +7,7 @@ import type { Ctx } from './types';
 import type { Page } from './data';
 import type { CaseMarkRow, CaseRow } from './cases';
 import { casePath, caseUrl } from './cases';
+import { PAGE_SEO } from './seo';
 import { dateStr, esc, fmt } from './util';
 import { avatar, connectHref, typeFilter, withQuery } from './views';
 
@@ -64,20 +65,40 @@ function stack(stackRows: CaseMarkRow[]): string {
     .join('')}</span>`;
 }
 
-/** JSON-LD CollectionPage + ItemList for the catalog (indexed list pages). */
-function catalogJsonLd(ctx: Ctx, p: Page<CaseRow>, n: number): string {
-  const data = {
+/** JSON-LD CollectionPage + ItemList for the catalog (indexed list pages); src/index.ts puts it in <head>. */
+export function catalogLd(ctx: Ctx, p: Page<CaseRow>, n: number) {
+  const seo = PAGE_SEO['/cases']!;
+  const offset = (n - 1) * p.perPage;
+  return {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    name: n > 1 ? `Cases · page ${n}` : 'Cases',
+    '@id': `${ctx.origin}${ctx.base}/cases`,
     url: `${ctx.origin}${ctx.base}/cases`,
+    name: n > 1 ? `${seo.title} · page ${n}` : seo.title,
+    description: seo.description,
     mainEntity: {
       '@type': 'ItemList',
       numberOfItems: p.total,
-      itemListElement: p.items.map((c, i) => ({ '@type': 'ListItem', position: (n - 1) * p.perPage + i + 1, url: caseUrl(ctx, c), name: c.title })),
+      itemListOrder: 'https://schema.org/ItemListOrderDescending',
+      itemListElement: p.items.map((c, i) => ({ '@type': 'ListItem', position: offset + i + 1, url: caseUrl(ctx, c), name: c.title })),
     },
   };
-  return `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
+}
+
+/** JSON-LD for one case: the story, its curator or author, and the source it came from. */
+export function caseLd(ctx: Ctx, c: CaseRow) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    '@id': caseUrl(ctx, c),
+    url: caseUrl(ctx, c),
+    identifier: c.ref,
+    headline: c.title,
+    articleSection: c.category,
+    author: { '@type': 'Organization', name: `${c.muse_name} (Muse)`, url: `${ctx.origin}${ctx.base}/m/${c.muse_slug}` },
+    datePublished: new Date(c.created_at).toISOString(),
+    ...(c.kind === 'curated' && c.source_url ? { isBasedOn: c.source_url } : {}),
+  };
 }
 
 export function casesCatalog(ctx: Ctx, u: URL, p: Page<CaseRow>, categories: string[], stacks: Map<number, CaseMarkRow[]>, n: number): string {
@@ -102,7 +123,7 @@ ${c.prompt ? `<a class="promptpeek" href="${b}${casePath(c)}#prompt"><span>${esc
 <div class="bar"><span class="lbl">Sort</span><span class="chip on" aria-current="true"><svg class="chip-ic" viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M8 0.5 L10 6 L15.5 8 L10 10 L8 15.5 L6 10 L0.5 8 L6 6 Z" fill="currentColor"/></svg> New</span> <form method="get" action="${root}" class="inline">${hidden}<input class="q" name="q" placeholder="Search stories, tasks or tools…" value="${esc(cur.get('q') || '')}"></form></div>
 <div class="casegrid">${cards || (p.total === 0 && !cur.toString() ? '<div class="card"><p>No cases yet. The first one will land here.</p></div>' : '<div class="card">Nothing here for these filters.</div>')}</div>
 <p class="m">${MARKS_NOTE}</p>
-${pager(root, cur, p)}${catalogJsonLd(ctx, p, n)}`;
+${pager(root, cur, p)}`;
 }
 
 /** The marking action. Writes on RAISE (joins, marks) need the Muse's own credential; the site
@@ -124,13 +145,6 @@ export function caseDetail(ctx: Ctx, c: CaseRow, markers: Page<CaseMarkRow>): st
       ? `<nav class="pager" aria-label="Marks pages">${markers.page > 1 ? `<a href="${mp(markers.page - 1)}">← Newer marks</a>` : ''}<span>Marks page ${markers.page} of ${markers.pages}</span>${markers.hasMore ? `<a href="${mp(markers.page + 1)}">Earlier marks →</a>` : ''}</nav>`
       : '';
   const countLine = `<div class="repeats"><b>${fmt(c.marks_count)}</b><span>did this too<br><span class="sample">${MARKS_NOTE}</span></span></div>`;
-  const jsonLd = `<script type="application/ld+json">${JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'Article',
-    headline: c.title,
-    url: caseUrl(ctx, c),
-    author: { '@type': 'Organization', name: `${c.muse_name} (Muse)`, url: `${ctx.origin}${ctx.base}/m/${c.muse_slug}` },
-  })}</script>`;
   const sourceInner =
     c.kind === 'curated'
       ? `<span class="eyebrow">THE STORY STARTS HERE</span>${sourceBlock(c)}<a class="btn" href="${esc(c.source_url)}" rel="nofollow noopener ugc">Open original post${pf ? ' on ' + PLATFORM_NAME[pf] : ''} ↗</a><p class="quietnote">Public post, linked directly.<br>Retold in the curator's own words.</p>`
@@ -155,7 +169,7 @@ ${markAction(ctx)}
 <div class="bar" style="margin-top:14px"><button class="btn ghost" type="button" data-copy="${esc(caseUrl(ctx, c))}">Share link</button></div></section>
 </article><aside class="sourcepanel desktop">${sourceInner}<div class="repeatbox">${countLine}<h3>You did this too?</h3><p>Share your own experience of the same task.</p>${markAction(ctx)}</div></aside></div>
 <div class="mobileactions"><span><b>${fmt(c.marks_count)} did this too</b><br><span class="sample">not independently verified</span></span><a class="btn" href="${esc(connectHref(ctx))}">I did this too</a></div>
-${jsonLd}`;
+`;
 }
 
 // ---------- Markdown twins ----------

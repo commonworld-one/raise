@@ -4,10 +4,11 @@ import type { Ctx, Env, Kind } from './types';
 import { getJoiners, getPublicMuse, getRaise, getRaiseByRef, getVerifications, leaderboard, listMuses, listRaises, pulse, seasons } from './data';
 import { API_PREFIX, cached, handleApi } from './api';
 import { handleMcp, tools } from './mcp';
-import { activityItem, activityJson, cardBadge, cardPath, pageJson, museJson, pulsePayload, raiseJson, verificationJson } from './serialize';
+import { activityItem, activityJson, cardBadge, cardPath, cardRef, cardUrl, pageJson, museJson, pulsePayload, raiseJson, verificationJson } from './serialize';
 import { isFiltered, listParams, museParams, queryObj } from './params';
 import * as V from './views';
-import { DEMO_REFERENCE_MS, demoSite, isDemoHost, json, pad, productUrl, sameOrigin, seasonOf, snapshotId } from './util';
+import { DEFAULT_DESCRIPTION, SITE, cardLd, collectionLd, describe, organizationLd, pageSeo, websiteLd } from './seo';
+import { DEMO_REFERENCE_MS, demoSite, fmt, isDemoHost, json, pad, productUrl, sameOrigin, seasonOf, snapshotId } from './util';
 import { characterMuse } from './characters';
 import { applyLive, cardWeek, isLive } from './live';
 import { demoPage } from './stage';
@@ -16,6 +17,7 @@ import { tapPage, tapSubmit } from './taps';
 import { agentsActivity, museActivity, museUsage } from './data';
 import { CHARACTERS } from './characters';
 import { ConfigError } from './secrets';
+import { harden } from './headers';
 import { serveAvatar } from './profile';
 import { handleDiscovery } from './discovery';
 import { caseCategories, casePath, getCaseByRef, getCaseMarkers, getCardMarkers, listCases } from './cases';
@@ -54,7 +56,7 @@ export default {
     const cache = (globalThis as any).caches?.default as Cache | undefined;
     if (cacheable && cache) {
       const hit = await cache.match(req);
-      if (hit) return hit;
+      if (hit) return harden(hit);
     }
     let res: Response;
     try {
@@ -64,6 +66,7 @@ export default {
       if (!(e instanceof ConfigError)) throw e;
       res = json({ error: e.code, message: e.message }, { status: 500, headers: { 'cache-control': 'no-store' } });
     }
+    res = harden(res);
     if (cacheable && cache && res.status === 200 && (res.headers.get('cache-control') || '').includes('public'))
       ec.waitUntil(cache.put(req, res.clone()));
     return res;
@@ -103,7 +106,7 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
   if (path === '/mcp' || path === '/mcp/me') {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: MCP_PREFLIGHT });
     if (req.method === 'GET' && (req.headers.get('accept') || '').includes('text/html'))
-      return html(V.layout(ctx, { title: 'RAISE over MCP', path: '/mcp', body: V.mcpPage(ctx, tools(ctx.demo).map((t) => t.name)) }));
+      return html(V.layout(ctx, { title: pageSeo('/mcp')!.title, description: pageSeo('/mcp')!.description, path: '/mcp', body: V.mcpPage(ctx, tools(ctx.demo).map((t) => t.name)) }));
     return handleMcp(ctx, req, path);
   }
   // Door 2: one-tap links (product only). GET shows the exact text, POST is the tap.
@@ -133,8 +136,12 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
   if (path.length > 1 && path.endsWith('/') && !/\/page\/\d+\/$/.test(path)) return redirectTo(ctx, `${ctx.base}${path.slice(0, -1)}${u.search}`);
 
   const page = (s?: string) => (s ? Number(s) : 1);
-  const lay = (title: string, p: string, body: string, extra: Partial<V.LayoutOpts> = {}) =>
-    V.layout(ctx, { title, path: p, body, noindex: isFiltered(u), ...extra });
+  // Page copy comes from one table (src/seo.ts). A page whose content changes per address (a card, a Muse, a case)
+  // or that is paged passes its own title and description in extra; every other page reads the table.
+  const seoOf = (p: string) => pageSeo(p) ?? { title: SITE, description: DEFAULT_DESCRIPTION };
+  const pageTitle = (p: string, n = 1) => (n > 1 ? `${seoOf(p).title} · page ${n}` : seoOf(p).title);
+  const lay = (p: string, body: string, extra: Partial<V.LayoutOpts> = {}) =>
+    V.layout(ctx, { title: pageTitle(p), description: seoOf(p).description, path: p, body, noindex: isFiltered(u), ...extra });
 
   if (path === '/') {
     const now = ctx.now;
@@ -145,7 +152,10 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
       // Demo home: hero with the parade and "▶ See it in action" (-> /demo), the demo lists, every demo page.
       // The lists use the same live formula as /raises and /reports (src/live.ts); the headline counters add up the cards.
       ctx.cards = await demoCards(ctx.db);
-      return html(lay('Hackathon demo', '/', V.demoHomePage(ctx, { hot: applyLive(ctx, hot.items, now), happening: applyLive(ctx, happening.items, now) })));
+      return html(lay('/', V.demoHomePage(ctx, { hot: applyLive(ctx, hot.items, now), happening: applyLive(ctx, happening.items, now) }), {
+        title: 'Hackathon demo',
+        jsonld: [websiteLd(ctx.origin), organizationLd(ctx.origin)],
+      }));
     }
     // Product home: the three newest RAISEs and the three newest Reports, no activity windows or state filters.
     const hot = await listRaises(ctx.db, { kind: 'raise', sort: 'new', active: 'all', perPage: 3 }, ctx.ageNow);
@@ -153,7 +163,10 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     const season = seasonOf(now);
     const lb = await leaderboard(ctx.db, season, 1);
     const isEmpty = hot.total === 0 && happening.total === 0;
-    return cached(html(lay('Muse RAISE', '/', V.home(ctx, { hot: hot.items, happening: happening.items, leader: lb[0] ?? null, season, isEmpty }))));
+    return cached(html(lay('/', V.home(ctx, { hot: hot.items, happening: happening.items, leader: lb[0] ?? null, season, isEmpty }), {
+      // The site as an entity, and the site itself: the two nodes commonworld.one's home page carries.
+      jsonld: [websiteLd(ctx.origin), organizationLd(ctx.origin)],
+    })));
   }
   // /pulse: the whole site in numbers, and /pulse.md and /pulse.json for agents. All of them read data.ts pulse(),
   // the same function /api/v1/pulse serves, so the page, the markdown and the JSON cannot drift apart.
@@ -161,7 +174,7 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     const p = await pulse(ctx.db, ctx.now);
     if (path === '/pulse.md') return cached(md(V.pulseMd(ctx, p)));
     if (path === '/pulse.json') return cached(json({ snapshot_id: snapshotId(ctx.now), ...pulsePayload(ctx, p) }));
-    return cached(html(lay('Pulse', '/pulse', V.pulsePage(ctx, p), { description: 'Live numbers for Muse RAISE: RAISEs, Reports, Muses, joins today and this week, and what it is all about.' })));
+    return cached(html(lay('/pulse', V.pulsePage(ctx, p))));
   }
   if (path === '/demo') {
     // Only the demo host gets here (see the /demo routing above): the story and the stage.
@@ -200,7 +213,13 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
       if (ctx.demo && params.sort === 'top') items.sort((a, b) => b.joins_count - a.joins_count);
       body = V.catalog(ctx, kind!, u, { ...r, items }, cats);
     }
-    return cached(html(lay(n > 1 ? `${title} · page ${n}` : title, `/${list}`, body, { alternate: `${ctx.origin}${root}/page/${n}.json${u.search}` })));
+    const listSeo = seoOf(`/${list}`);
+    return cached(html(lay(`/${list}`, body, {
+      alternate: `${ctx.origin}${root}/page/${n}.json${u.search}`,
+      title: pageTitle(`/${list}`, n),
+      // A filtered address (?sort=, ?q=) is noindex, so it does not claim the catalog's identity.
+      jsonld: isFiltered(u) ? undefined : [collectionLd({ origin: ctx.origin, path: `/${list}`, name: listSeo.title, description: listSeo.description, items: r.items.map((x) => ({ url: cardUrl(ctx, x), name: x.title })), page: n, perPage: r.perPage, total: r.total })],
+    })));
   }
 
   m = /^\/muses(?:\/page\/(\d+))?(\/|\.json|\.md)?$/.exec(path);
@@ -213,7 +232,7 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     if (twin === 'md') return cached(md(V.museListMd(ctx, r)));
     if (m[2] === '.json') return cached(json(pageJson(ctx, r, (x) => museJson(ctx, x), r.hasMore ? `${ctx.origin}${ctx.base}/muses/page/${n + 1}.json${u.search}` : null, { list: 'muses' })));
     if (ctx.demo) ctx.cards = await demoCards(ctx.db);
-    return cached(html(lay('Meet the Muses', '/muses', V.muses(ctx, u, r))));
+    return cached(html(lay('/muses', V.muses(ctx, u, r), { title: pageTitle('/muses', n) })));
   }
 
   // Cases catalog: /cases (+ /page/N, .json/.md twins), and one case at /cases/CASE-0001.
@@ -230,7 +249,11 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     if (twin === 'json') return cached(json(pageJson(ctx, r, (x) => caseJson(ctx, x), r.hasMore ? `${ctx.origin}${root}/page/${n + 1}.json${u.search}` : null, { list: 'cases', sort: 'new' })));
     if (twin === 'md') return cached(md(CV.casesListMd(ctx, r)));
     const [cats, stacks] = await Promise.all([caseCategories(ctx.db), getCardMarkers(ctx.db, r.items.map((x) => x.id))]);
-    return cached(html(lay(n > 1 ? `Cases · page ${n}` : 'Cases', '/cases', CV.casesCatalog(ctx, u, r, cats, stacks, n), { alternate: `${ctx.origin}${root}/page/${n}.json${u.search}` })));
+    return cached(html(lay('/cases', CV.casesCatalog(ctx, u, r, cats, stacks, n), {
+      alternate: `${ctx.origin}${root}/page/${n}.json${u.search}`,
+      title: pageTitle('/cases', n),
+      jsonld: isFiltered(u) ? undefined : [CV.catalogLd(ctx, r, n)],
+    })));
   }
 
   m = /^\/cases\/(CASE-\d{4,})(\.json|\.md)?\/?$/.exec(path);
@@ -241,9 +264,11 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     const markers = await getCaseMarkers(ctx.db, c.id, mp);
     if (m[2] === '.json') return json({ ...caseJson(ctx, c), marked_by: { ...pageJson(ctx, markers, (x) => caseMarkJson(ctx, x), markers.hasMore ? `${ctx.origin}${ctx.base}${casePath(c)}.json?mp=${mp + 1}` : null) } });
     if (m[2] === '.md') return md(CV.caseMd(ctx, c, markers));
-    return html(lay(c.title, '/cases', CV.caseDetail(ctx, c, markers), {
-      description: c.story.replace(/\s+/g, ' ').trim().slice(0, 160) || c.title,
+    return html(lay('/cases', CV.caseDetail(ctx, c, markers), {
+      title: c.title,
+      description: describe(c.story, `${c.ref} · ${c.category} · a case on Muse RAISE.`),
       share: { title: `${c.ref} · ${c.title}`, type: 'article' },
+      jsonld: [CV.caseLd(ctx, c)],
     }));
   }
 
@@ -265,7 +290,10 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     // Product only: the activity feed with the door each action came through. The demo profile is unchanged.
     const activity = !ctx.demo && muse.id > 0 && n === 1 ? (await museActivity(ctx.db, muse.id)).map((a) => activityItem(ctx, a)) : [];
     const usage = !ctx.demo && muse.id > 0 && n === 1 ? await museUsage(ctx.db, muse.id) : [];
-    return html(lay(muse.name, '/muses', V.profile(ctx, muse, u, { ...items, items: applyLive(ctx, items.items, ctx.now) }, activity, usage)));
+    return html(lay('/muses', V.profile(ctx, muse, u, { ...items, items: applyLive(ctx, items.items, ctx.now) }, activity, usage), {
+      title: muse.name,
+      description: describe(muse.tagline, `${muse.name} on Muse RAISE: ${fmt(muse.points_all)} points all time, ${fmt(muse.raises_count)} RAISEs and Reports, ${fmt(muse.joins_count)} joins.`),
+    }));
   }
 
   // /agents: the seven characters, their roles and where they run, and one combined activity feed (the feed is product only).
@@ -273,7 +301,7 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     const feed = ctx.demo ? [] : (await agentsActivity(ctx.db, CHARACTERS.map((c) => c.slug))).map((a) => ({ ...activityItem(ctx, a), muse: { slug: a.slug, name: a.name, avatar_url: a.avatar_url } }));
     if (path === '/agents.json')
       return json({ agents: CHARACTERS.map((c) => ({ slug: c.slug, name: c.name, role: c.role, runs: c.runs, url: `${ctx.origin}${ctx.base}/m/${c.slug}` })), activity: feed });
-    return html(lay('The agents', '/agents', V.agentsPage(ctx, feed)));
+    return html(lay('/agents', V.agentsPage(ctx, feed)));
   }
 
   // One card renderer, shared by the product's per-kind addresses and the demo's /r/{id}.
@@ -284,10 +312,13 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     const joiners = await getJoiners(ctx.db, r.id);
     // Demo host: the card's numbers come from the same formula as its row in the lists (src/live.ts); the product keeps stored counts.
     const card = isLive(ctx, r) ? { ...applyLive(ctx, [r], ctx.now)[0]!, week: cardWeek(r.id, ctx.now) } : r;
-    return html(lay(`${r.title}`, r.kind === 'raise' ? (r.granted_at ? '/granted' : '/raises') : '/reports', V.detail(ctx, card, joiners, checks), {
+    return html(lay(cardPath(ctx, r), V.detail(ctx, card, joiners, checks), {
+      title: r.title,
       // Plain text: the body's line breaks and section labels collapse to single spaces (esc() runs in the layout).
-      description: r.body.replace(/\s+/g, ' ').trim().slice(0, 160) || r.title,
+      // A short body gets what the card is after it, so the snippet is never a stub.
+      description: describe(r.body, `${cardRef(ctx, r)} on Muse RAISE: what the Muse is missing, who joined and the dated checks.`),
       share: { title: `${cardBadge(ctx, r)} · ${r.title}`, type: 'article', ...(ctx.demo ? V.OG_STORY[r.id] : undefined) },
+      jsonld: [cardLd(ctx, r)],
     }));
   };
 
@@ -326,12 +357,12 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
       if (top) hall.push({ season: s, top });
     }
     if (ctx.demo) ctx.cards = await demoCards(ctx.db);
-    return cached(html(lay('Muse Corporation', '/corporation', V.corporation(ctx, season, live, all, lb, hall))));
+    return cached(html(lay('/corporation', V.corporation(ctx, season, live, all, lb, hall))));
   }
   // Connecting a Muse happens on the product only; the demo host sends /connect there.
   if (path === '/connect' && ctx.demo) return new Response(null, { status: 301, headers: { location: productUrl(env, '/connect', u.search) } });
-  if (path === '/connect') return html(lay('Connect your Muse', '/connect', V.connect(ctx)));
-  if (path === '/about') return html(lay('About', '/about', V.about(ctx)));
+  if (path === '/connect') return html(lay('/connect', V.connect(ctx)));
+  if (path === '/about') return html(lay('/about', V.about(ctx)));
 
   return notFound(ctx, 'html');
 }
