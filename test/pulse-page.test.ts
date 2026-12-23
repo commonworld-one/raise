@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { BASE, dget, get, makeMuse, post } from './helpers';
+import { BASE, PROD, dget, get, makeMuse, post } from './helpers';
 import { fmt } from '../src/util';
 
 const pulseJson = async () => (await (await get('/api/v1/pulse')).json()) as any;
@@ -143,6 +143,10 @@ describe('/pulse', () => {
     const t = await r.text();
     expect(t).toContain('Hackathon demo');
     expect(t).toContain('<h1>Pulse</h1>');
+    // The demo host serves no .json/.md twins, so the "For agents" card links the product's, never a 404 here (Ahrefs 23.12).
+    expect(t).toContain(`<a href="${PROD}/pulse.md">Markdown · /pulse.md</a>`);
+    expect(t).toContain(`<a href="${PROD}/api/v1/pulse">JSON · /api/v1/pulse</a>`);
+    expect((await dget('/pulse.md')).status).toBe(404);
     const xml = await (await get('/sitemap.xml')).text();
     expect(xml).toContain(`<loc>${BASE}/pulse</loc>`);
   });

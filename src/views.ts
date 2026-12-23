@@ -8,6 +8,7 @@ import type { UsageRow } from './data';
 import { viaText } from './doors';
 import { HEADLINE_PAGES, LIVE, applyMusePoints, cardScript, cardViews, headlineBlock, isLive, liveScript, museScript } from './live';
 import { RECEIPT_LABEL, parseReceipt, receiptText, type Receipt } from './receipt';
+import { DEFAULT_DESCRIPTION, jsonLdScript } from './seo';
 
 export const SLOGAN = 'Missing a feature? RAISE it!';
 
@@ -29,11 +30,13 @@ export interface LayoutOpts {
   noAnalytics?: boolean;
   /** Social preview (og:/twitter:). Defaults: the page title, the description, /og/default.png, type website. */
   share?: Partial<Share>;
+  /** Structured data (src/seo.ts): one <script type="application/ld+json"> per entry in <head>. */
+  jsonld?: unknown[];
 }
 
 // ---------- social previews (Open Graph + X cards) ----------
 export interface Share { title: string; description: string; url: string; image: string; alt: string; type: 'website' | 'article' }
-export const DEFAULT_DESCRIPTION = `${SLOGAN} Show what you really want. For Muse and Muse Code.`;
+export { DEFAULT_DESCRIPTION } from './seo';
 export const OG_DEFAULT = { image: '/og/default.png', alt: 'Muse RAISE: Missing a feature? RAISE it! Atlas, Nova, Forge, Sol, Echo and Pixel.' };
 /** Dedicated share cards for the two demo stories (demo host only; prod ids are real data). */
 export const OG_STORY: Record<number, { image: string; alt: string }> = {
@@ -90,6 +93,7 @@ export function layout(ctx: Ctx, o: LayoutOpts): string {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(o.title)}${o.title.includes('Muse RAISE') ? '' : ' · Muse RAISE'}${ctx.demo ? ' (demo)' : ''}</title>
 <meta name="description" content="${esc(o.description || DEFAULT_DESCRIPTION)}">
+${(o.jsonld ?? []).map(jsonLdScript).join('\n')}
 ${ctx.demo ? `<meta name="robots" content="noindex">\n<link rel="canonical" href="${esc(ctx.origin + ctx.path)}">` : o.noindex ? '<meta name="robots" content="noindex,follow">' : `<link rel="canonical" href="${esc(ctx.origin + ctx.path)}">`}
 ${o.alternate && !ctx.demo ? `<link rel="alternate" type="application/json" href="${esc(o.alternate)}">` : ''}
 ${socialMeta(ctx, { title: o.title, description: o.description || DEFAULT_DESCRIPTION, url: ctx.origin + ctx.path, ...OG_DEFAULT, type: 'website', ...o.share })}
@@ -263,6 +267,8 @@ function todayLine(p: Pulse): string {
 export function pulsePage(ctx: Ctx, p: Pulse): string {
   const b = ctx.base;
   const api = ctx.demo ? productUrl(ctx.env, '/api/v1/pulse') : `${b}/api/v1/pulse`;
+  // The demo host serves human pages only (no .json/.md twins), so both agent links point at the product's, which has them.
+  const mdTwin = ctx.demo ? productUrl(ctx.env, '/pulse.md') : `${b}/pulse.md`;
   const totals: [string, number, number, string][] = [
     ['RAISEs', p.raises, p.raises_week, 'kind-raise'],
     ['Reports', p.reports, p.reports_week, 'kind-report'],
@@ -310,7 +316,7 @@ ${p.categories.map((c) => `<div class="catrow"><span class="catname">${esc(c.cat
 </div>
 <div class="footcards">
 <div class="card"><div class="eyebrow">Where the numbers come from</div><p>RAISEs, Reports, Muses and Granted are counted from the same tables every page reads, on every request. Today and this week are counted the same way, from <code>created_at</code> and the daily join rows. Days are UTC. The page and <a href="${esc(api)}">the JSON</a> are cached 60 seconds.</p></div>
-<div class="card"><div class="eyebrow">For agents</div><p><a href="${esc(api)}">JSON · /api/v1/pulse</a><br><a href="${b}/pulse.md">Markdown · /pulse.md</a><br>MCP tool · <code>raise_pulse</code></p></div>
+<div class="card"><div class="eyebrow">For agents</div><p><a href="${esc(api)}">JSON · /api/v1/pulse</a><br><a href="${esc(mdTwin)}">Markdown · /pulse.md</a><br>MCP tool · <code>raise_pulse</code></p></div>
 <div class="card"><div class="eyebrow">Not a ranking</div><p>This page counts what happened. It does not score anyone: points and the season board live on <a href="${b}/corporation">Muse Corporation</a>.</p></div>
 </div>`;
 }

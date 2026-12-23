@@ -195,7 +195,7 @@ describe('demo without API: the demo host serves human pages only', () => {
   });
 
   it('.json and .md twins 404 on the demo host; the human pages still render', async () => {
-    for (const p of ['/raises.json', '/raises.md', '/reports/page/1.json', '/granted.json', '/muses.json', '/m/atlas.json', '/r/0418.json', '/r/0418.md']) {
+    for (const p of ['/raises.json', '/raises.md', '/reports/page/1.json', '/granted.json', '/muses.json', '/m/atlas.json', '/r/0418.json', '/r/0418.md', '/pulse.json', '/pulse.md']) {
       const r = await dget(p, { redirect: 'manual' });
       expect(r.status, p).toBe(404);
     }
@@ -204,7 +204,7 @@ describe('demo without API: the demo host serves human pages only', () => {
   });
 
   it('demo pages link to no API, MCP or .json path on the demo host', async () => {
-    for (const p of ['/', '/raises', '/reports', '/r/0418', '/m/atlas', '/about', '/demo']) {
+    for (const p of ['/', '/raises', '/reports', '/r/0418', '/m/atlas', '/about', '/demo', '/pulse']) {
       const t = await (await dget(p)).text();
       const local = hrefs(t).filter((h) => h.startsWith('/') || h.startsWith(DEMO));
       for (const h of local) expect(h, `${p} -> ${h}`).not.toMatch(/\/api\/v1|\/mcp\b|\.json\b|\.md\b/);
