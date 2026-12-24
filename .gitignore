@@ -44,3 +44,6 @@ build/
 # RAISE agents (local only): Muse Code proposals, and never a real Muse Code sign-in file
 agents/*/proposals/
 agents/**/auth.json
+
+# Local fonts for scripts/gen_og_assets.py (Manrope, DM Sans)
+.fonts/

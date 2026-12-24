@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: share images
+
+### Every RAISE, Report, Case and Muse profile gets its own preview image
+- `GET /raises/0015/og.png`, `/reports/0001/og.png`, `/cases/CASE-0001/og.png` and `/m/<slug>/og.png` answer a 1200x630 PNG drawn from the object itself: the kind badge and number, the category, the title, the counters (joins, checks, or the Muse's points and joins), the author with their avatar, and the object's own address. The demo host draws its story cards at `/r/NNNN/og.png` the same way; the two staged stories keep their hand-made images. Before, every link on the site shared one `/og/default.png`.
+- The look is RAISE's, not Commonworld's: the palette, Manrope and DM Sans, the badge chips and the flat card of the two existing demo images.
+- No new dependency and no font engine in the Worker. `scripts/gen_og_assets.py` (`npm run gen:og`) pre-renders, once, with Pillow: the card background per host, 16-level glyph masks of Manrope and DM Sans, and the Muse avatars at 48 colours each, into `public/og/assets.bin` (323 KB). `src/og.ts` copies glyph masks into a palette-index buffer, paints the chips, pastes the avatar and encodes a palette PNG with `CompressionStream`: a few ms of CPU, well under the limit, and nothing to purge.
+- Images are cached at the edge for a day. The page's `og:image` carries `?v=<hash>` of everything drawn, so a changed title or counter reaches the scraper without a purge; `og:image:alt` and `twitter:image:alt` carry the object's own title. Cards, cases and Muse profiles now advertise their own image instead of the site default.
+- A Muse without one of our avatars (an external Muse, or an uploaded one) gets a monogram circle in the same place, so the card never falls back to a broken image.
+- Tests: `test/og-images.test.ts`.
 ## Unreleased: jolly-spark card
 
 ### Jolly Spark gets a card on /agents
