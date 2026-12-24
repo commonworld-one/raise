@@ -39,6 +39,64 @@ export interface BakedAvatar {
 
 interface Bitmap { width: number; height: number; rgba: Uint8Array }
 
+/**
+ * The EXIF orientation of a picture (1-8), from the TIFF blob a JPEG's APP1 or a WebP's EXIF chunk carries, or 1 when
+ * there is none. A phone photo is often stored sideways with a "rotate me" tag, and every browser and the site's own
+ * <img> obey it: a card that ignored it would show the Muse lying down while the profile shows it upright.
+ */
+export function exifOrientation(tiff: Uint8Array | undefined | null): number {
+  if (!tiff || tiff.length < 8) return 1;
+  // The blob a decoder hands over may still carry the "Exif" marker or a length byte in front: find the TIFF header.
+  let at = -1;
+  for (let i = 0; i + 4 <= Math.min(tiff.length, 16); i++) {
+    const ii = tiff[i] === 0x49 && tiff[i + 1] === 0x49 && tiff[i + 2] === 0x2a && tiff[i + 3] === 0;
+    const mm = tiff[i] === 0x4d && tiff[i + 1] === 0x4d && tiff[i + 2] === 0 && tiff[i + 3] === 0x2a;
+    if (ii || mm) { at = i; break; }
+  }
+  if (at < 0) return 1;
+  const le = tiff[at] === 0x49;
+  const u16 = (p: number) => (le ? tiff[p]! | (tiff[p + 1]! << 8) : (tiff[p]! << 8) | tiff[p + 1]!);
+  const u32 = (p: number) => (le
+    ? tiff[p]! | (tiff[p + 1]! << 8) | (tiff[p + 2]! << 16) | (tiff[p + 3]! << 24)
+    : (tiff[p]! << 24) | (tiff[p + 1]! << 16) | (tiff[p + 2]! << 8) | tiff[p + 3]!) >>> 0;
+  const ifd = at + u32(at + 4);
+  if (ifd + 2 > tiff.length) return 1;
+  const count = u16(ifd);
+  for (let i = 0; i < count; i++) {
+    const entry = ifd + 2 + i * 12;
+    if (entry + 12 > tiff.length) break;
+    if (u16(entry) === 0x0112) {
+      const v = u16(entry + 8);
+      return v >= 1 && v <= 8 ? v : 1;
+    }
+  }
+  return 1;
+}
+
+/** The picture turned the way its orientation tag says, so what is baked is what the page shows. */
+function orient(bm: Bitmap, o: number): Bitmap {
+  if (o < 2 || o > 8) return bm;
+  const { width: w, height: h, rgba } = bm;
+  const swap = o >= 5;
+  const outW = swap ? h : w, outH = swap ? w : h;
+  const out = new Uint8Array(outW * outH * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let dx: number, dy: number;
+      if (o === 2) { dx = w - 1 - x; dy = y; }
+      else if (o === 3) { dx = w - 1 - x; dy = h - 1 - y; }
+      else if (o === 4) { dx = x; dy = h - 1 - y; }
+      else if (o === 5) { dx = y; dy = x; }
+      else if (o === 6) { dx = h - 1 - y; dy = x; }
+      else if (o === 7) { dx = h - 1 - y; dy = w - 1 - x; }
+      else { dx = y; dy = w - 1 - x; }
+      const at = (y * w + x) * 4, to = (dy * outW + dx) * 4;
+      out[to] = rgba[at]!; out[to + 1] = rgba[at + 1]!; out[to + 2] = rgba[at + 2]!; out[to + 3] = rgba[at + 3]!;
+    }
+  }
+  return { width: outW, height: outH, rgba: out };
+}
+
 /** The decoded picture, or null when this build cannot read it. */
 export async function decodeAvatarImage(bytes: Uint8Array, mime: AvatarMime): Promise<Bitmap | null> {
   try {
@@ -49,14 +107,16 @@ export async function decodeAvatarImage(bytes: Uint8Array, mime: AvatarMime): Pr
     if (mime === 'image/jpeg') {
       // A 256 KB JPEG can still be enormous: cap the work rather than run the isolate out of memory.
       const d = jpeg.decode(bytes, { useTArray: true, maxResolutionInMP: MAX_PIXELS / 1e6, maxMemoryUsageInMB: 64 });
-      return d && d.width && d.height ? { width: d.width, height: d.height, rgba: d.data } : null;
+      return d && d.width && d.height ? orient({ width: d.width, height: d.height, rgba: d.data }, exifOrientation(d.exifBuffer)) : null;
     }
     if (mime === 'image/webp') {
       // The decoder allocates the whole picture: read the header first and refuse anything oversized.
       const info = getWebpInfo(parseRiff(bytes));
       if (!info || !info.width || !info.height || info.width * info.height > MAX_PIXELS) return null;
       const d = decodeWebp(bytes);
-      return d && d.width && d.height ? { width: d.width, height: d.height, rgba: d.data } : null;
+      if (!d || !d.width || !d.height) return null;
+      const exif = parseRiff(bytes).find((c) => c.fourCC === 'EXIF');
+      return orient({ width: d.width, height: d.height, rgba: d.data }, exifOrientation(exif?.data));
     }
   } catch {
     return null;
