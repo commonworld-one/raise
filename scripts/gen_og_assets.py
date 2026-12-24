@@ -41,14 +41,18 @@ T_REP_BG, T_REP = '#e8e1f9', '#786294'
 T_Q_BG, T_Q = '#ebe7e4', '#5b6470'
 ACC, OK = '#0866df', '#427255'
 
-# Palette layout: static colours first, then one 16-entry ramp per (background, colour) pair the text sits on, then the
-# 48 slots the avatar's own colours are copied into at render time (each avatar is quantized to 48 colours).
+# Palette layout: static colours first, then one ramp per (background, colour) pair the text sits on, then the slots the
+# avatar's own colours are copied into at render time (each avatar is quantized to that many colours), then the solids.
+# A photo-like avatar needs far more colours than a flat portrait: 48 turned the plush ones into speckle, so the ramps
+# carry 8 antialiasing levels each instead of 16 and the avatar gets 128 slots - 112 more colours, at a text edge that
+# is one level coarser on a 64px headline.
 BG_COLORS = 32
+RAMP_LEVELS = 8
 RAMP_BASE = {
-    'ink': 32, 'mute': 48, 'acc': 64, 'ok': 80,
-    'raise': 96, 'rep': 112, 'q': 128, 'inkChip': 144, 'inkCard': 160, 'edge': 176,
+    'ink': 32, 'mute': 40, 'acc': 48, 'ok': 56,
+    'raise': 64, 'rep': 72, 'q': 80, 'inkChip': 88, 'inkCard': 96, 'edge': 104,
 }
-AVATAR_BASE, AVATAR_COLORS = 192, 48
+AVATAR_BASE, AVATAR_COLORS = 112, 128
 PALETTE_SIZE = 256
 # Solid colours the Worker paints with (chip fills, rules): the last 16 palette slots, same index on every host.
 SOLIDS = ['#e3ebfb', '#e8e1f9', '#ebe7e4', '#e6e8eb', '#f5f6f8', '#ffffff', '#fcfcfc', '#24292c',
@@ -134,8 +138,8 @@ def palette():
     for name, bg, fg in RAMPS:
         a, b = rgb(bg), rgb(fg)
         base = RAMP_BASE[name]
-        for lv in range(16):
-            t = lv / 15
+        for lv in range(RAMP_LEVELS):
+            t = lv / (RAMP_LEVELS - 1)
             pal[base + lv] = tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
     return pal
 

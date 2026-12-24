@@ -213,7 +213,12 @@ function fit(f: Face, s: string, maxW: number): string {
 
 const W = 1200, H = 630;
 
-/** Paints a glyph run into the index buffer as levels of one colour ramp. */
+/**
+ * Paints a glyph run into the index buffer as levels of one colour ramp. The masks carry 16 levels; a ramp carries 8
+ * (the palette gives the avatar 128 slots), so a level maps onto the nearest one, never onto 0: a faint pixel stays
+ * faintly visible rather than vanishing into the background.
+ */
+const rampLevel = (lv: number) => 1 + Math.round(((lv - 1) * 6) / 14);
 function draw(px: Uint8Array, f: Face, s: string, x: number, baseline: number, ramp: number): number {
   let pen = x;
   for (const ch of s) {
@@ -229,7 +234,7 @@ function draw(px: Uint8Array, f: Face, s: string, x: number, baseline: number, r
         if (!lv) continue;
         const xp = ox + xx;
         if (xp < 0 || xp >= W) continue;
-        px[y * W + xp] = ramp + lv;
+        px[y * W + xp] = ramp + rampLevel(lv);
       }
     }
     pen += g.adv;
@@ -255,7 +260,7 @@ function pill(px: Uint8Array, x: number, y: number, w: number, h: number, r: num
       if (d <= -0.5) { px[yy * W + xx] = fill; continue; }
       if (d >= 0.5) continue;
       const cov = 0.5 - d; // 0..1 coverage
-      px[yy * W + xx] = edge + Math.max(1, Math.min(15, Math.round(cov * 15)));
+      px[yy * W + xx] = edge + rampLevel(Math.max(1, Math.min(15, Math.round(cov * 15))));
     }
   }
 }
@@ -269,7 +274,7 @@ function circle(px: Uint8Array, cx: number, cy: number, r: number, fill: number,
       const d = Math.hypot(xx + 0.5 - cx, yy + 0.5 - cy) - r;
       if (d <= -0.5) { px[yy * W + xx] = fill; continue; }
       if (d >= 0.5) continue;
-      px[yy * W + xx] = edge + Math.max(1, Math.min(15, Math.round((0.5 - d) * 15)));
+      px[yy * W + xx] = edge + rampLevel(Math.max(1, Math.min(15, Math.round((0.5 - d) * 15))));
     }
   }
 }

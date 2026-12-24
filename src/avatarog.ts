@@ -19,7 +19,7 @@ export type AvatarMime = 'image/png' | 'image/jpeg' | 'image/webp';
 /** The avatar's size in the card. Must match `avatarD` in public/og/assets.bin (scripts/gen_og_assets.py). */
 export const OG_AVATAR_SIZE = 200;
 /** Colours the card's palette reserves for one avatar (scripts/gen_og_assets.py, AVATAR_COLORS). */
-export const OG_AVATAR_COLORS = 48;
+export const OG_AVATAR_COLORS = 128;
 /**
  * The largest picture the bake will decode. A 256 KB file can describe an enormous canvas, and a decoded picture costs
  * four bytes a pixel: past this the bake gives up and the card keeps the monogram, rather than run the isolate out of
