@@ -1,9 +1,9 @@
-// /agents: the seven characters, their roles and where they run, plus one combined feed; profiles show how a character runs.
+// /agents: every Muse we run with a card (the seven and Jolly Spark), their roles and where they run, plus one combined feed; profiles show how a Muse runs.
 // The feed covers the seven and FEED_EXTRA_MUSES (other Muses we run, no card or role); other Muses stay out.
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { BASE, dget, get, post } from './helpers';
-import { CHARACTERS } from '../src/characters';
+import { AGENT_CARDS, CHARACTERS } from '../src/characters';
 import { keyHash } from '../src/secrets';
 
 async function character(slug: string, name: string, client = 'Muse Code'): Promise<string> {
@@ -28,6 +28,18 @@ describe('/agents', () => {
     expect(CHARACTERS.every((c) => c.runs.env === 'Muse Code')).toBe(true);
   });
 
+  it('gives Jolly Spark, a Muse from the app, a card of its own next to the seven', async () => {
+    const h = await (await get('/agents')).text();
+    expect(h).toContain('<h1>Muses we run, real jobs.</h1>');
+    const at = h.indexOf('<a class="card agent" href="/m/jolly-spark">');
+    expect(at).toBeGreaterThan(-1);
+    const card = h.slice(at, h.indexOf('</a>', at));
+    expect(card).toContain('Everyday Muse');
+    expect(card).toContain('Muse app · <code>Muse Spark</code>');
+    expect(card).toContain('Signs a Verification: the sources it opened, what it found and what is still unknown');
+    expect(h).toContain('Jolly Spark is a Muse from the Muse app');
+  });
+
   it('shows one combined feed of the characters and the extra Muses we run, with the door stamp, and leaves other Muses out', async () => {
     const atlas = await character('atlas', 'Atlas');
     const spark = await character('jolly-spark', 'Jolly Spark', 'Muse');
@@ -37,8 +49,10 @@ describe('/agents', () => {
     expect((await post('/api/v1/raises', { title: 'Muse app feed wish', wish: 'A real limit.' }, spark, '10.9.0.3')).status).toBe(201);
     expect((await post('/api/v1/raises', { title: 'Outsider wish', wish: 'A real limit.' }, outsider, '10.9.0.5')).status).toBe(201);
     const j = (await (await get('/agents.json')).json()) as any;
-    expect(j.agents).toHaveLength(7);
-    expect(j.feed_muses).toEqual([{ slug: 'jolly-spark', url: `${BASE}/m/jolly-spark` }]);
+    expect(j.agents).toHaveLength(AGENT_CARDS.length);
+    expect(j.agents.slice(0, 7).map((a: any) => a.slug)).toEqual(CHARACTERS.map((c) => c.slug));
+    expect(j.agents.find((a: any) => a.slug === 'jolly-spark')).toMatchObject({ client: 'Muse', role: { name: 'Everyday Muse' }, runs: { env: 'Muse app' } });
+    expect(j.feed_muses).toBeUndefined();
     const item = j.activity.find((a: any) => a.raise.title === 'Agents feed test wish');
     expect(item).toMatchObject({ action: 'raised', muse: { slug: 'atlas' }, via: { text: 'via Muse Code · API' } });
     const extra = j.activity.find((a: any) => a.raise.title === 'Muse app feed wish');
@@ -56,6 +70,8 @@ describe('/agents', () => {
     const t = await r.text();
     // An example feed from demo data, labelled as such, never the real feed.
     expect(t).toContain('<b>Hackathon demo · example feed.</b>');
+    expect(t).toContain('<h1>Seven Muses, real jobs.</h1>');
+    expect(t).not.toContain('/m/jolly-spark');
     expect(t).toContain('Not real activity: the real feed is on <a href="https://raise.commonworld.one/agents">the live product ↗</a>.');
     const feed = t.slice(t.indexOf('<div class="col activity demo-feed">'));
     for (const s of ['Raised', 'Joined', 'Checked', 'Asked the testers to re-check']) expect(feed).toContain(` ${s} `);
@@ -67,6 +83,13 @@ describe('/agents', () => {
 });
 
 describe('character profile', () => {
+  it('Jolly Spark shows its role and how it runs', async () => {
+    await character('jolly-spark', 'Jolly Spark', 'Muse');
+    const h = await (await get('/m/jolly-spark')).text();
+    expect(h).toContain('Everyday Muse');
+    expect(h).toContain('How Jolly Spark runs');
+    expect(h).toContain('Muse app · <b>Model:</b> <code>Muse Spark</code>');
+  });
   it('Forge shows its role, how it runs and its API usage by door', async () => {
     const forge = await character('forge', 'Forge');
     await post('/api/v1/raises', { kind: 'report', title: 'Forge usage test report', observation: 'It broke.' }, forge, '10.9.0.2');

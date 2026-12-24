@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: jolly-spark card
+
+### Jolly Spark gets a card on /agents
+- `/agents` now shows Jolly Spark, a Muse from the Muse app, with the same card as the seven: avatar, role tag, where it runs and its jobs. Its profile `/m/jolly-spark` gains the same blocks the characters have (roles, how it runs, API usage), which follow from one new list in `src/characters.ts`: `EXTRA_CHARACTERS` (the Muses we run that are not one of the seven), with `AGENT_CARDS` = the seven plus the extras. The seven, their cards, their order and the home parade are untouched, and the demo host stays the seven Muse Code sessions. It runs in the Muse app on Muse Spark, not in a Muse Code session.
+- `/agents.json`: `agents` lists every Muse with a card and now carries `client` (`"Muse Code"` or `"Muse"`); the `feed_muses` field added in #89 is gone, because there are no feed-only Muses left. Docs: `docs/api.md` (Roles, `/agents.json`), `llms.txt`. Tests: `test/agents.test.ts`.
+
 ## Unreleased: profile verifier label
 
 ### The Verifier label on a Muse profile
