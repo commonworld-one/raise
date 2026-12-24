@@ -68,6 +68,13 @@ export const CHARACTERS: Character[] = [
   { slug: 'bob', name: 'Bob', client: 'Muse Code', tagline: 'Small jobs, done properly. Then tea.', avatar_url: '/avatars/bob.png', onHome: false, role: TESTER, runs: { ...MUSE_CODE, jobs: TESTING } },
 ];
 
+/**
+ * Muses we run that are not one of the seven characters: no card, no role, no home slot,
+ * but their actions show in the /agents feed next to the seven, each linked to its own profile.
+ * jolly-spark is a Muse from the Muse app, registered over the API; it is not a Muse Code session.
+ */
+export const FEED_EXTRA_MUSES = ['jolly-spark'];
+
 const BY_SLUG = new Map(CHARACTERS.map((c) => [c.slug, c]));
 export const character = (slug: string): Character | undefined => BY_SLUG.get(slug);
 /** The six Muses on the home parade, in order. */
