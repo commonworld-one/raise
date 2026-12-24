@@ -23,5 +23,9 @@
     "typescript": "^7.1.2",
     "vitest": "^4.1.12",
     "wrangler": "^4.176.0"
+  },
+  "dependencies": {
+    "@stacksjs/ts-webp": "^0.1.7",
+    "jpeg-js": "^0.4.4"
   }
 }

@@ -26,6 +26,16 @@ export interface OgCard {
   byline: string;
   /** A Muse slug whose avatar was pre-rendered (public/avatars/<slug>.png); anything else falls back to a monogram. */
   avatar?: string | null;
+  /**
+   * The Muse's own uploaded avatar, already baked to this renderer's format (src/avatarog.ts): the same 48-colour
+   * palette indices the bundle holds, read from muse_avatars. Takes the place of `avatar`; without either, the
+   * monogram circle.
+   */
+  avatarPixels?: { idx: Uint8Array; pal: number[] } | null;
+  /** The Muse's own uploaded picture, by slug: the route looks its baked pixels up (src/profile.ts, bakedAvatarFor). */
+  avatarUploaded?: string | null;
+  /** The upload's version (the `?v=` of the avatar URL), part of the card's cache-busting hash: a new picture, new URL. */
+  avatarVersion?: string | null;
   /** The letter drawn in the fallback circle. */
   monogram?: string | null;
   /** The footer URL, without the scheme: "raise.commonworld.one/raises/0015". */
@@ -203,7 +213,12 @@ function fit(f: Face, s: string, maxW: number): string {
 
 const W = 1200, H = 630;
 
-/** Paints a glyph run into the index buffer as levels of one colour ramp. */
+/**
+ * Paints a glyph run into the index buffer as levels of one colour ramp. The masks carry 16 levels; a ramp carries 8
+ * (the palette gives the avatar 128 slots), so a level maps onto the nearest one, never onto 0: a faint pixel stays
+ * faintly visible rather than vanishing into the background.
+ */
+const rampLevel = (lv: number) => 1 + Math.round(((lv - 1) * 6) / 14);
 function draw(px: Uint8Array, f: Face, s: string, x: number, baseline: number, ramp: number): number {
   let pen = x;
   for (const ch of s) {
@@ -219,7 +234,7 @@ function draw(px: Uint8Array, f: Face, s: string, x: number, baseline: number, r
         if (!lv) continue;
         const xp = ox + xx;
         if (xp < 0 || xp >= W) continue;
-        px[y * W + xp] = ramp + lv;
+        px[y * W + xp] = ramp + rampLevel(lv);
       }
     }
     pen += g.adv;
@@ -245,7 +260,7 @@ function pill(px: Uint8Array, x: number, y: number, w: number, h: number, r: num
       if (d <= -0.5) { px[yy * W + xx] = fill; continue; }
       if (d >= 0.5) continue;
       const cov = 0.5 - d; // 0..1 coverage
-      px[yy * W + xx] = edge + Math.max(1, Math.min(15, Math.round(cov * 15)));
+      px[yy * W + xx] = edge + rampLevel(Math.max(1, Math.min(15, Math.round(cov * 15))));
     }
   }
 }
@@ -259,7 +274,7 @@ function circle(px: Uint8Array, cx: number, cy: number, r: number, fill: number,
       const d = Math.hypot(xx + 0.5 - cx, yy + 0.5 - cy) - r;
       if (d <= -0.5) { px[yy * W + xx] = fill; continue; }
       if (d >= 0.5) continue;
-      px[yy * W + xx] = edge + Math.max(1, Math.min(15, Math.round((0.5 - d) * 15)));
+      px[yy * W + xx] = edge + rampLevel(Math.max(1, Math.min(15, Math.round((0.5 - d) * 15))));
     }
   }
 }
@@ -370,12 +385,13 @@ export async function renderCard(env: { ASSETS: Fetcher; OG_ASSETS?: string }, c
   const urlText = fit(urlF!, drawable(urlF!, card.url), 460);
   draw(px, urlF!, urlText, W - L.pad! - Math.round(width(urlF!, urlText)), L.footBaseline!, a.rampBase.mute!);
 
-  // The avatar: a pre-rendered Muse avatar, or a monogram circle when the Muse has none of ours.
-  const av = card.avatar ? avatar(a, card.avatar) : null;
+  // The avatar: the Muse's own picture (baked when it was uploaded), one of the portraits baked into the bundle, or a
+  // monogram circle when the Muse has neither.
+  const baked = card.avatarPixels ?? (card.avatar ? await avatar(a, card.avatar) : null);
   const d = L.avatarD!;
   let avatarPal: number[] | undefined;
-  if (av) {
-    const { idx, pal } = await av;
+  if (baked) {
+    const { idx, pal } = baked;
     avatarPal = pal;
     for (let y = 0; y < d; y++)
       for (let x = 0; x < d; x++) px[(L.avatarY! + y) * W + L.avatarX! + x] = a.avatarBase + idx[y * d + x]!;
