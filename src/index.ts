@@ -138,7 +138,10 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
   ogm = /^\/r\/(\d{1,9})\/og\.png$/.exec(path);
   if (ogm) {
     const r = await getRaise(ctx.db, Number(ogm[1]), ctx.ageNow);
-    return r ? ogImage(raiseOg(ctx, r)) : notFound(ctx, 'json');
+    // The demo host draws its counters from a formula of the time, exactly like the card page: the image must not
+    // show a different number from the page it belongs to.
+    const card = r && isLive(ctx, r) ? { ...applyLive(ctx, [r], ctx.now)[0]!, week: cardWeek(r.id, ctx.now) } : r;
+    return card ? ogImage(raiseOg(ctx, card)) : notFound(ctx, 'json');
   }
   ogm = /^\/cases\/(CASE-\d{4,})\/og\.png$/.exec(path);
   if (ogm) {
@@ -345,7 +348,7 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     const card = isLive(ctx, r) ? { ...applyLive(ctx, [r], ctx.now)[0]!, week: cardWeek(r.id, ctx.now) } : r;
     // The demo's two staged stories keep their hand-made images; every other card draws its own.
     const story = ctx.demo ? V.OG_STORY[r.id] : undefined;
-    const og = raiseOg(ctx, r);
+    const og = raiseOg(ctx, card);
     return html(lay(cardPath(ctx, r), V.detail(ctx, card, joiners, checks), {
       title: r.title,
       // Plain text: the body's line breaks and section labels collapse to single spaces (esc() runs in the layout).

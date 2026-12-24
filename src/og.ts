@@ -126,7 +126,9 @@ function background(a: Assets, host: string): Promise<Uint8Array> {
 const avatars = new Map<string, Promise<{ idx: Uint8Array; pal: number[] }>>();
 
 function avatar(a: Assets, slug: string): Promise<{ idx: Uint8Array; pal: number[] }> | null {
-  if (!a.avatars[slug]) return null;
+  // Own property only: a Muse may legitimately be called "constructor" or "toString", and those must fall back to the
+  // monogram circle rather than read Object.prototype.
+  if (!Object.hasOwn(a.avatars, slug)) return null;
   let v = avatars.get(slug);
   if (!v) {
     const src = a.avatars[slug]!;

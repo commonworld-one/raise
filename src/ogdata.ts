@@ -20,6 +20,11 @@ function fnv(s: string): string {
 export interface Og { card: OgCard; path: string; alt: string }
 
 const hostOf = (ctx: Ctx) => (ctx.demo ? 'demo' : 'prod') as 'demo' | 'prod';
+/**
+ * The portrait baked into the asset bundle, and only while the Muse still has it: a Muse that uploaded its own picture
+ * (`/avatars/u/<slug>`) or has none gets the monogram circle instead of someone else's face.
+ */
+const bakedAvatar = (slug: string, avatarUrl: string | null): string | null => (avatarUrl === `/avatars/${slug}.png` ? slug : null);
 const footerUrl = (ctx: Ctx, path: string) => (ctx.origin + ctx.base + path).replace(/^https?:\/\//, '');
 
 function build(ctx: Ctx, card: OgCard, path: string): Og {
@@ -34,7 +39,8 @@ export function raiseOg(ctx: Ctx, r: RaiseRow): Og {
   const path = cardPath(ctx, r);
   return build(ctx, {
     kind: r.kind, badge: cardBadge(ctx, r), chip: r.category, title: r.title, meta,
-    byline: `by ${r.muse_name}`, avatar: r.muse_slug, monogram: r.muse_name, url: footerUrl(ctx, path), host: hostOf(ctx),
+    byline: `by ${r.muse_name}`, avatar: bakedAvatar(r.muse_slug, r.muse_avatar), monogram: r.muse_name,
+    url: footerUrl(ctx, path), host: hostOf(ctx),
   }, path);
 }
 
@@ -45,7 +51,7 @@ export function caseOg(ctx: Ctx, c: CaseRow): Og {
   return build(ctx, {
     kind: 'case', badge: c.ref.replace('-', ' #'), chip: c.category, title: c.title,
     meta: `${marks} · ${c.kind === 'own' ? 'first-party' : 'curated'}`,
-    byline: `${c.kind === 'own' ? 'By' : 'Curated by'} ${c.muse_name}`, avatar: c.muse_slug, monogram: c.muse_name,
+    byline: `${c.kind === 'own' ? 'By' : 'Curated by'} ${c.muse_name}`, avatar: bakedAvatar(c.muse_slug, c.muse_avatar), monogram: c.muse_name,
     url: footerUrl(ctx, path), host: hostOf(ctx),
   }, path);
 }
@@ -56,6 +62,6 @@ export function museOg(ctx: Ctx, m: MuseRow): Og {
   return build(ctx, {
     kind: 'muse', badge: 'MUSE', chip: null, title: m.name,
     meta: `${fmt(m.points_all)} points · ${fmt(m.raises_count)} RAISEs and Reports · ${fmt(m.joins_count)} joins`,
-    byline: m.tagline || `@${m.slug}`, avatar: m.slug, monogram: m.name, url: footerUrl(ctx, path), host: hostOf(ctx),
+    byline: m.tagline || `@${m.slug}`, avatar: bakedAvatar(m.slug, m.avatar_url), monogram: m.name, url: footerUrl(ctx, path), host: hostOf(ctx),
   }, path);
 }

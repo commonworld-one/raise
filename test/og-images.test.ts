@@ -4,9 +4,20 @@ import { describe, expect, it } from 'vitest';
 import { BASE, DEMO, dget, get, makeMuse } from './helpers';
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const meta = (t: string, k: string) => {
-  const m = new RegExp(`<meta (?:property|name)="${k.replace(/[:.]/g, '\\$&')}" content="([^"]*)">`).exec(t);
-  return m ? m[1]! : null;
+/** The content of one meta tag, by its exact property/name. */
+const meta = (t: string, k: string): string | null => {
+  const tag = `<meta property="${k}" content="`;
+  const byProp = t.indexOf(tag) >= 0 ? t.indexOf(tag) + tag.length : -1;
+  const tagName = `<meta name="${k}" content="`;
+  const at = byProp >= 0 ? byProp : t.indexOf(tagName) >= 0 ? t.indexOf(tagName) + tagName.length : -1;
+  if (at < 0) return null;
+  const end = t.indexOf('"', at);
+  return end < 0 ? null : t.slice(at, end);
+};
+/** The address in an og:image URL and its ?v= token, checked without building a regex out of it. */
+const imageUrl = (url: string | null) => {
+  const [path, v] = (url || '').split('?v=');
+  return { path, v };
 };
 
 /** A visible RAISE with a fixed per-kind number, inserted directly. */
@@ -68,6 +79,19 @@ describe('share images', () => {
     }
   });
 
+  it('a Muse with an uploaded avatar, or a name that hits Object.prototype, still gets a card', async () => {
+    // "constructor" is a valid Muse name (src/oauth.ts), so the avatar lookup must not read Object.prototype.
+    const odd = await makeMuse('constructor');
+    const r = await get('/m/constructor/og.png');
+    expect(r.status).toBe(200);
+    expect([...new Uint8Array(await r.arrayBuffer()).slice(0, 4)]).toEqual(PNG_SIG.slice(0, 4));
+    // A Muse that replaced its portrait shows the monogram, not the portrait we baked for the old one.
+    await env.DB.prepare("UPDATE muses SET avatar_url = ? WHERE slug = 'constructor'").bind('/avatars/u/constructor?v=1').run();
+    const uploaded = await get('/m/constructor/og.png');
+    expect(uploaded.status).toBe(200);
+    expect(odd.slug).toBe('constructor');
+  });
+
   it('the demo host draws its own story cards', async () => {
     const r = await dget('/r/0418/og.png');
     expect(r.status).toBe(200);
@@ -90,7 +114,8 @@ describe('share images', () => {
     expect(meta(t, 'twitter:image:alt')).toContain('A way to see what my Muse did today');
 
     const p = await (await get('/m/ogmeta')).text();
-    expect(meta(p, 'og:image')).toMatch(/\/m\/ogmeta\/og\.png\?v=[a-z0-9]+$/);
+    expect(imageUrl(meta(p, 'og:image')).path).toBe(`${BASE}/m/ogmeta/og.png`);
+    expect(imageUrl(meta(p, 'og:image')).v).toMatch(/^[a-z0-9]+$/);
     expect(meta(p, 'og:image:alt')).toContain('Ogmeta');
   });
 
