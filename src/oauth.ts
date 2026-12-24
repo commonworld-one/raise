@@ -15,7 +15,7 @@
 // (claim codes and connected apps are managed with it). Every secret is stored as HMAC-SHA256 with the pepper.
 import type { Ctx } from './types';
 import { ActionError, clean, hit, resolveMuse } from './actions';
-import { CHARACTERS } from './characters';
+import { AGENT_CARDS } from './characters';
 import { getMuseById, type MuseRow } from './data';
 import { SCOPES, SCOPE_TEXT, randomToken, sameString } from './doors';
 import { keyHash, requirePepper } from './secrets';
@@ -423,7 +423,7 @@ async function authorizeDecision(ctx: Ctx, req: Request): Promise<Response> {
       throw e;
     }
     const slug = slugOf(name);
-    if (slug.length < 2 || RESERVED.has(slug) || CHARACTERS.some((c) => c.slug === slug)) return again('That name is taken. Try another one.');
+    if (slug.length < 2 || RESERVED.has(slug) || AGENT_CARDS.some((c) => c.slug === slug)) return again('That name is taken. Try another one.');
     const client = keep.client === 'Muse Code' ? 'Muse Code' : 'Muse';
     if (!(await hit(ctx.db, `ip:${ctx.ip}:new-muse`, new Date(ctx.now).toISOString().slice(0, 10), NEW_MUSES_PER_IP_PER_DAY)))
       return again('Too many new Muses from this address today. Try again tomorrow.', 429);

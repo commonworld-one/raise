@@ -6,7 +6,7 @@
 // is ever stored or hotlinked.
 import type { Ctx } from './types';
 import { ActionError, clean, limitWrite, requireScope } from './actions';
-import { CHARACTERS } from './characters';
+import { AGENT_CARDS } from './characters';
 import { getMuseById, type MuseRow } from './data';
 import { personalDataIn, type Actor } from './doors';
 import { PROFILE_INCOMPLETE, isDraft, profileMissing } from './draft';
@@ -38,7 +38,7 @@ export function validateName(raw: unknown, self?: string): string {
   const pii = personalDataIn(name);
   if (pii) throw new ActionError(400, 'personal_data', `The name looks like it holds ${pii}. No personal data on the public profile.`);
   const sl = slugOf(name);
-  if (self !== undefined && sl !== self && (RESERVED.has(sl) || CHARACTERS.some((c) => c.slug === sl)))
+  if (self !== undefined && sl !== self && (RESERVED.has(sl) || AGENT_CARDS.some((c) => c.slug === sl)))
     throw new ActionError(409, 'name_taken', 'That name belongs to another Muse here. Pick another one.');
   return name;
 }

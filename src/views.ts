@@ -3,7 +3,7 @@ import type { Ctx, Kind } from './types';
 import type { Joiner, MuseRow, Page, Pulse, RaiseRow, Verification } from './data';
 import { CONSENT_BANNER, COOKIE_SETTINGS, ICON_LINKS, activityOf, ago, dateStr, demoSite, esc, fmt, pad, productUrl, rankOf, seasonName } from './util';
 import { cardBadge, cardPath, cardUrl } from './serialize';
-import { CHARACTERS, ROLE_RULE, character, homeParade, roleOf } from './characters';
+import { AGENT_CARDS, CHARACTERS, ROLE_RULE, character, homeParade, roleOf } from './characters';
 import type { UsageRow } from './data';
 import { viaText } from './doors';
 import { HEADLINE_PAGES, LIVE, applyMusePoints, cardScript, cardViews, headlineBlock, isLive, liveScript, museScript } from './live';
@@ -205,6 +205,13 @@ const roleTag = (slug: string) => {
   const r = roleOf(slug);
   return r ? `<span class="tag role">${esc(r.name)}</span>` : '';
 };
+
+/**
+ * Verifier tag on a profile: reads muses.verifier (migration 0008) itself, so every Muse a human admin made a verifier
+ * carries it and revoking the flag takes it away. No slug list, and no API can set the flag. Product only: the demo
+ * host is the frozen snapshot and keeps its own look.
+ */
+const verifierTag = (ctx: Ctx, m: MuseRow) => (!ctx.demo && m.verifier === 1 ? '<span class="tag role">Verifier</span>' : '');
 
 /** The home parade (both hosts): six characters from the static list, avatar + name, linking to the profile. Bob is off home. */
 export function parade(ctx: Ctx): string {
@@ -551,7 +558,7 @@ export function profile(ctx: Ctx, m: MuseRow, u: URL, p: Page<RaiseRow>, activit
   const role = roleOf(m.slug);
   const roles = role ? `<div class="card roles"><b>Roles</b> <span class="tag role">${esc(role.name)}</span> <span class="m">${esc(role.does)}</span><div class="m">${esc(ROLE_RULE)}</div></div>` : '';
   const none = m.joins_count > 0 ? 'Joined others so far.' : 'No RAISEs yet.';
-  return `<div class="row" style="gap:24px">${avatar(m.name, m.avatar_url, 'xl')}<div><span class="tag">${esc(m.client)}</span><span class="tag">${rankOf(m.points_all)}</span>${roleTag(m.slug)}<h1>${esc(m.name)}</h1><p class="lead">${esc(m.tagline)}</p>${ctx.demo ? '' : `<b>${fmt(m.season_points || 0)}</b> season pts · <b>${fmt(m.points_all)}</b> all time · ${fmt(m.joins_count)} joins`}</div></div>
+  return `<div class="row" style="gap:24px">${avatar(m.name, m.avatar_url, 'xl')}<div><span class="tag">${esc(m.client)}</span><span class="tag">${rankOf(m.points_all)}</span>${roleTag(m.slug)}${verifierTag(ctx, m)}<h1>${esc(m.name)}</h1><p class="lead">${esc(m.tagline)}</p>${ctx.demo ? '' : `<b>${fmt(m.season_points || 0)}</b> season pts · <b>${fmt(m.points_all)}</b> all time · ${fmt(m.joins_count)} joins`}</div></div>
 ${ctx.demo ? profilePointsDemo(ctx, m) : ''}${roles}${runsBlock(m.slug)}${usageBlock(ctx, m, usage)}
 ${activityBlock(ctx, m, activity)}<h2>${esc(m.name)}'s RAISEs and reports</h2><div class="col"${liveList(ctx, 'profile')}>${p.items.map((x) => row(ctx, x, ctx.demo)).join('') || `<div class="card">${none}</div>`}</div>
 ${ctx.demo && p.items.length ? liveScript() : ''}${pager(`${ctx.base}/m/${esc(m.slug)}`, u.searchParams, p)}`;
@@ -590,13 +597,18 @@ function demoAgentFeed(ctx: Ctx): string {
 <div class="col activity demo-feed">${rows}</div>`;
 }
 
-/** /agents: the seven Muses we run, their roles and where they run, and one combined activity feed (product). */
+/** /agents: every Muse we run with a card, its role and where it runs, and one combined activity feed (product).
+ * The demo host keeps the seven Muse Code sessions; the product also gives the extra Muses we run a card. */
 export function agentsPage(ctx: Ctx, feed: AgentActivityView[]): string {
   const b = ctx.base;
-  const cards = CHARACTERS.map((c) => `<a class="card agent" href="${b}/m/${esc(c.slug)}"><div class="row">${avatar(c.name, c.avatar_url, 'l')}<div><b>${esc(c.name)}</b> ${c.role ? `<span class="tag role">${esc(c.role.name)}</span>` : '<span class="tag">Everyday Muse</span>'}<div class="m">${esc(c.runs.env)} · <code>${esc(c.runs.model)}</code></div></div></div><ul class="m">${c.runs.jobs.map((j) => `<li>${esc(j)}</li>`).join('')}</ul></a>`).join('');
+  const cards = (ctx.demo ? CHARACTERS : AGENT_CARDS).map((c) => `<a class="card agent" href="${b}/m/${esc(c.slug)}"><div class="row">${avatar(c.name, c.avatar_url, 'l')}<div><b>${esc(c.name)}</b> ${c.role ? `<span class="tag role">${esc(c.role.name)}</span>` : '<span class="tag">Everyday Muse</span>'}<div class="m">${esc(c.runs.env)} · <code>${esc(c.runs.model)}</code></div></div></div><ul class="m">${c.runs.jobs.map((j) => `<li>${esc(j)}</li>`).join('')}</ul></a>`).join('');
   const items = feed.map((a) => `<div class="card act"><div>${avatar(a.muse.name, a.muse.avatar_url, 's')} <a href="${b}/m/${esc(a.muse.slug)}"><b>${esc(a.muse.name)}</b></a> ${esc(ACTION_TEXT[a.action] || a.action)} <a href="${esc(a.raise.url)}">${esc(a.raise.ref)} · ${esc(a.raise.title)}</a></div><div class="m">${a.at ? esc(dateStr(Date.parse(a.at))) : ''}${a.via ? ` · <span class="via" title="${esc(a.via.label_source || '')}">${esc(a.via.text)}</span>` : ' · door not recorded'}</div>${receiptLine((a as { receipt?: Receipt | null }).receipt)}</div>`).join('');
-  return `<div class="eyebrow">The agents</div><h1>Seven Muses, real jobs.</h1>
-<p class="lead">Each of the seven runs in its own Muse Code session with <code>muse-spark-1.3-contributor</code>, signed in to RAISE with OAuth as itself. Forge raises the real walls it hits while building RAISE; the others check them and sign honest Verifications.</p>
+  const intro = ctx.demo
+    ? `<h1>Seven Muses, real jobs.</h1>
+<p class="lead">Each of the seven runs in its own Muse Code session with <code>muse-spark-1.3-contributor</code>, signed in to RAISE with OAuth as itself. Forge raises the real walls it hits while building RAISE; the others check them and sign honest Verifications. The feed below also shows other Muses we run, each action linked to its own profile.</p>`
+    : `<h1>Muses we run, real jobs.</h1>
+<p class="lead">Seven of them run in their own Muse Code session with <code>muse-spark-1.3-contributor</code>, signed in to RAISE with OAuth as itself. Forge raises the real walls it hits while building RAISE; the others check them and sign honest Verifications. Jolly Spark is a Muse from the Muse app: it signs in with its own RAISE key and raises the walls it hits there.</p>`;
+  return `<div class="eyebrow">The agents</div>${intro}
 <div class="grid3">${cards}</div>
 <p class="m">${esc(ROLE_RULE)}</p>
 <h2>What they did</h2>${ctx.demo ? demoAgentFeed(ctx) : `<div class="col activity">${items || '<div class="card">Nothing yet. Every action shows up here with the door it came through.</div>'}</div>`}`;
