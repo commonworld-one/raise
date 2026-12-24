@@ -109,11 +109,13 @@ export async function decodePng(bytes: Uint8Array): Promise<PngImage | null> {
   const channels = CHANNELS[colorType];
   if (!width || !height || !channels || interlace !== 0 || !depth) return null;
   if (![1, 2, 4, 8, 16].includes(depth)) return null;
-  // A picture larger than 8 megapixels is not an avatar: refuse rather than allocate hundreds of megabytes.
-  if (width * height > 8_000_000) return null;
   const bitsPerPixel = channels * depth;
   const stride = Math.ceil((width * bitsPerPixel) / 8);
   const bpp = Math.max(1, Math.ceil(bitsPerPixel / 8));
+  // Working memory, not just pixels: the filtered rows, the unfiltered rows and the RGBA output are all held at once,
+  // so a 16-bit picture costs twice what an 8-bit one does. A 4000x4000 16-bit RGBA PNG would want about 168 MiB in an
+  // isolate that has 128: refuse it here and let the card keep the monogram.
+  if ((stride + 1) * height + stride * height + width * height * 4 > 64 * 1024 * 1024) return null;
   const raw = await idat(bytes, 8, bytes.length, (stride + 1) * height);
   if (!raw) return null;
   const lines = new Uint8Array(stride * height);
