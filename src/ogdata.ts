@@ -59,10 +59,3 @@ export function museOg(ctx: Ctx, m: MuseRow): Og {
     byline: m.tagline || `@${m.slug}`, avatar: m.slug, monogram: m.name, url: footerUrl(ctx, path), host: hostOf(ctx),
   }, path);
 }
-
-/** A PNG response: rendered once, then served from the edge cache for a day (the page's ?v= busts it). */
-export function ogResponse(png: Uint8Array): Response {
-  return new Response(png, {
-    headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400', 'content-length': String(png.length) },
-  });
-}

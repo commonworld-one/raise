@@ -399,3 +399,10 @@ function buildPalette(a: Assets, host: string, avatarPal?: number[]): Uint8Array
   if (avatarPal) for (let i = 0; i < a.avatarColors * 3; i++) out[a.avatarBase * 3 + i] = avatarPal[i]!;
   return out;
 }
+
+/** A PNG response: rendered once, then served from the edge cache for a day (the page's ?v= busts it). */
+export function ogResponse(png: Uint8Array): Response {
+  return new Response(png, {
+    headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400', 'content-length': String(png.length) },
+  });
+}
