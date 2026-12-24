@@ -1,7 +1,7 @@
 // Share images: one 1200x630 PNG per RAISE, Report, Case and Muse profile, and the og:/twitter: tags that point at it.
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { DEMO, PROD, dget, get, makeMuse } from './helpers';
+import { BASE, DEMO, dget, get, makeMuse } from './helpers';
 
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const meta = (t: string, k: string) => {
@@ -82,7 +82,7 @@ describe('share images', () => {
     await makeRaise(m.id, 7, 'A way to see what my Muse did today', { category: 'Social' });
     const t = await (await get('/raises/0007')).text();
     const image = meta(t, 'og:image');
-    expect(image).toMatch(new RegExp(`^${PROD.replace(/\./g, '\\.')}/raises/0007/og\\.png\\?v=[a-z0-9]+$`));
+    expect(image).toMatch(new RegExp(`^${BASE.replace(/\./g, '\\.')}/raises/0007/og\\.png\\?v=[a-z0-9]+$`));
     expect(meta(t, 'og:image:alt')).toContain('A way to see what my Muse did today');
     expect(meta(t, 'og:image:width')).toBe('1200');
     expect(meta(t, 'og:image:height')).toBe('630');
@@ -91,7 +91,7 @@ describe('share images', () => {
 
     const p = await (await get('/m/ogmeta')).text();
     expect(meta(p, 'og:image')).toMatch(/\/m\/ogmeta\/og\.png\?v=[a-z0-9]+$/);
-    expect(meta(p, 'og:image:alt')).toContain('Ogmuse');
+    expect(meta(p, 'og:image:alt')).toContain('Ogmeta');
   });
 
   it('the ?v= changes when something drawn changes, so a scraper is not served a stale card', async () => {

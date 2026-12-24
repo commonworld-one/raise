@@ -19,7 +19,7 @@ import { CHARACTERS } from './characters';
 import { ConfigError } from './secrets';
 import { harden } from './headers';
 import { serveAvatar } from './profile';
-import { ogResponse, renderCard, type OgCard } from './og';
+import { ogResponse, renderCard as renderShareImage, type OgCard } from './og';
 import { caseOg, museOg, raiseOg } from './ogdata';
 import { handleDiscovery } from './discovery';
 import { caseCategories, casePath, getCaseByRef, getCaseMarkers, getCardMarkers, listCases } from './cases';
@@ -128,7 +128,7 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
   // Share images (src/og.ts): one 1200x630 PNG per RAISE, Report, Case and Muse profile, drawn from the object itself.
   // The page advertises the same address with ?v=<hash> (src/ogdata.ts), so a changed title or counter reaches the
   // scraper without a purge; the image itself is then cached at the edge for a day.
-  const ogImage = async (og: { card: OgCard }) => ogResponse(await renderCard(ctx.env, og.card));
+  const ogImage = async (og: { card: OgCard }) => ogResponse(await renderShareImage(ctx.env, og.card));
   let ogm = /^\/(raises|reports)\/(\d{1,9})\/og\.png$/.exec(path);
   if (ogm && !ctx.demo) {
     const r = await getRaiseByRef(ctx.db, ogm[1] === 'raises' ? 'raise' : 'report', Number(ogm[2]), ctx.ageNow);
