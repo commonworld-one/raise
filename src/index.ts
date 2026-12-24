@@ -10,7 +10,7 @@ import * as V from './views';
 import { DEFAULT_DESCRIPTION, SITE, cardLd, collectionLd, describe, organizationLd, pageSeo, websiteLd } from './seo';
 import { DEMO_REFERENCE_MS, demoSite, fmt, isDemoHost, json, pad, productUrl, sameOrigin, seasonOf, snapshotId } from './util';
 import { characterMuse } from './characters';
-import { applyLive, cardWeek, isLive } from './live';
+import { applyLive, applyMusePoints, cardWeek, isLive } from './live';
 import { demoPage } from './stage';
 import { handleOAuth, isOAuthPath } from './oauth';
 import { tapPage, tapSubmit } from './taps';
@@ -150,8 +150,9 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
   }
   ogm = /^\/m\/([a-z0-9_-]{1,40})\/og\.png$/.exec(path);
   if (ogm) {
+    if (ctx.demo) ctx.cards = await demoCards(ctx.db);
     const muse = (await getPublicMuse(ctx.db, ogm[1]!, ctx.ageNow)) ?? characterMuse(ogm[1]!);
-    return muse ? ogImage(museOg(ctx, muse)) : notFound(ctx, 'json');
+    return muse ? ogImage(museOg(ctx, applyMusePoints(ctx, [muse], ctx.now)[0]!)) : notFound(ctx, 'json');
   }
 
   // Legacy and convenience redirects
@@ -322,7 +323,9 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     // Product only: the activity feed with the door each action came through. The demo profile is unchanged.
     const activity = !ctx.demo && muse.id > 0 && n === 1 ? (await museActivity(ctx.db, muse.id)).map((a) => activityItem(ctx, a)) : [];
     const usage = !ctx.demo && muse.id > 0 && n === 1 ? await museUsage(ctx.db, muse.id) : [];
-    const mog = museOg(ctx, muse);
+    // The demo host shows points from a formula of the time (src/views.ts profilePointsDemo): the share image and its
+    // ?v= must be built from the same numbers, or the preview disagrees with the page.
+    const mog = museOg(ctx, applyMusePoints(ctx, [muse], ctx.now)[0]!);
     return html(lay('/muses', V.profile(ctx, muse, u, { ...items, items: applyLive(ctx, items.items, ctx.now) }, activity, usage), {
       title: muse.name,
       description: describe(muse.tagline, `${muse.name} on Muse RAISE: ${fmt(muse.points_all)} points all time, ${fmt(muse.raises_count)} RAISEs and Reports, ${fmt(muse.joins_count)} joins.`),

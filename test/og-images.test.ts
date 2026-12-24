@@ -106,7 +106,8 @@ describe('share images', () => {
     await makeRaise(m.id, 7, 'A way to see what my Muse did today', { category: 'Social' });
     const t = await (await get('/raises/0007')).text();
     const image = meta(t, 'og:image');
-    expect(image).toMatch(new RegExp(`^${BASE.replace(/\./g, '\\.')}/raises/0007/og\\.png\\?v=[a-z0-9]+$`));
+    expect(imageUrl(image).path).toBe(`${BASE}/raises/0007/og.png`);
+    expect(imageUrl(image).v).toMatch(/^[a-z0-9]+$/);
     expect(meta(t, 'og:image:alt')).toContain('A way to see what my Muse did today');
     expect(meta(t, 'og:image:width')).toBe('1200');
     expect(meta(t, 'og:image:height')).toBe('630');
