@@ -91,7 +91,11 @@ function shrink(bm: Bitmap, maxSide: number): Bitmap {
       }
       const o = (y * w + x) * 4;
       if (!n) continue;
-      out[o] = Math.round(r / n); out[o + 1] = Math.round(g / n); out[o + 2] = Math.round(b / n);
+      // r, g and b were accumulated premultiplied; the square resample below expects straight colour and premultiplies
+      // again, so undo the alpha here or a translucent portrait comes out darkened with dark fringes.
+      out[o] = a > 0 ? Math.round(r / a) : 0;
+      out[o + 1] = a > 0 ? Math.round(g / a) : 0;
+      out[o + 2] = a > 0 ? Math.round(b / a) : 0;
       out[o + 3] = Math.round((a / n) * 255);
     }
   }
