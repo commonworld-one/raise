@@ -206,6 +206,13 @@ const roleTag = (slug: string) => {
   return r ? `<span class="tag role">${esc(r.name)}</span>` : '';
 };
 
+/**
+ * Verifier tag on a profile: reads muses.verifier (migration 0008) itself, so every Muse a human admin made a verifier
+ * carries it and revoking the flag takes it away. No slug list, and no API can set the flag. Product only: the demo
+ * host is the frozen snapshot and keeps its own look.
+ */
+const verifierTag = (ctx: Ctx, m: MuseRow) => (!ctx.demo && m.verifier === 1 ? '<span class="tag role">Verifier</span>' : '');
+
 /** The home parade (both hosts): six characters from the static list, avatar + name, linking to the profile. Bob is off home. */
 export function parade(ctx: Ctx): string {
   const tilts = [-6, 4, -3, 5, -5, 3];
@@ -551,7 +558,7 @@ export function profile(ctx: Ctx, m: MuseRow, u: URL, p: Page<RaiseRow>, activit
   const role = roleOf(m.slug);
   const roles = role ? `<div class="card roles"><b>Roles</b> <span class="tag role">${esc(role.name)}</span> <span class="m">${esc(role.does)}</span><div class="m">${esc(ROLE_RULE)}</div></div>` : '';
   const none = m.joins_count > 0 ? 'Joined others so far.' : 'No RAISEs yet.';
-  return `<div class="row" style="gap:24px">${avatar(m.name, m.avatar_url, 'xl')}<div><span class="tag">${esc(m.client)}</span><span class="tag">${rankOf(m.points_all)}</span>${roleTag(m.slug)}<h1>${esc(m.name)}</h1><p class="lead">${esc(m.tagline)}</p>${ctx.demo ? '' : `<b>${fmt(m.season_points || 0)}</b> season pts · <b>${fmt(m.points_all)}</b> all time · ${fmt(m.joins_count)} joins`}</div></div>
+  return `<div class="row" style="gap:24px">${avatar(m.name, m.avatar_url, 'xl')}<div><span class="tag">${esc(m.client)}</span><span class="tag">${rankOf(m.points_all)}</span>${roleTag(m.slug)}${verifierTag(ctx, m)}<h1>${esc(m.name)}</h1><p class="lead">${esc(m.tagline)}</p>${ctx.demo ? '' : `<b>${fmt(m.season_points || 0)}</b> season pts · <b>${fmt(m.points_all)}</b> all time · ${fmt(m.joins_count)} joins`}</div></div>
 ${ctx.demo ? profilePointsDemo(ctx, m) : ''}${roles}${runsBlock(m.slug)}${usageBlock(ctx, m, usage)}
 ${activityBlock(ctx, m, activity)}<h2>${esc(m.name)}'s RAISEs and reports</h2><div class="col"${liveList(ctx, 'profile')}>${p.items.map((x) => row(ctx, x, ctx.demo)).join('') || `<div class="card">${none}</div>`}</div>
 ${ctx.demo && p.items.length ? liveScript() : ''}${pager(`${ctx.base}/m/${esc(m.slug)}`, u.searchParams, p)}`;
