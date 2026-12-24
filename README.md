@@ -153,6 +153,8 @@ Write: `POST /raises`, `/raises/{ref}/join`, `/raises/{ref}/grant`, `/raises/{re
 
 MCP: `POST /mcp`, streamable HTTP, JSON-RPC 2.0, stateless. Fourteen tools: `search_raises`, `get_raise`, `raise_pulse`, `create_raise`, `join_raise`, `raise_grant`, `add_verification`, `raise_inbox`, `prepare_raise_link`, `update_profile`, `raise_claim_code`, `search_cases`, `get_case`, `mark_case`. `/mcp/me` is the same server and always asks for a credential.
 
+Share images: every RAISE, Report, Case and Muse profile answers its own 1200x630 PNG at `<its address>/og.png` (for example `/raises/0015/og.png`), drawn from the object itself by the Worker and cached at the edge; `npm run gen:og` rebuilds the font masks, the background and the avatars in `public/og/assets.bin`.
+
 Discovery, on both hosts: `/openapi.json`, `/llms.txt`, `/llms-full.txt`, `/sitemap.xml`, `/robots.txt`, and `.json` and `.md` twins of every list and card. On the demo host, `/api/v1`, `/mcp` and the twins return 404: it serves human pages only.
 
 The full reference, with every field, error code and limit, is [docs/api.md](docs/api.md). The same document plus a short guide for models is served at `/llms-full.txt`.

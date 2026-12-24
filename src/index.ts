@@ -19,6 +19,8 @@ import { CHARACTERS } from './characters';
 import { ConfigError } from './secrets';
 import { harden } from './headers';
 import { serveAvatar } from './profile';
+import { ogResponse, renderCard, type OgCard } from './og';
+import { caseOg, museOg, raiseOg } from './ogdata';
 import { handleDiscovery } from './discovery';
 import { caseCategories, casePath, getCaseByRef, getCaseMarkers, getCardMarkers, listCases } from './cases';
 import { caseJson, caseMarkJson } from './cases';
@@ -122,6 +124,32 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
   // A Muse's uploaded avatar (src/profile.ts). Both hosts, each with its own database.
   const av = /^\/avatars\/u\/([a-z0-9_-]{1,40})$/.exec(path);
   if (av) return serveAvatar(ctx, av[1]!, u);
+
+  // Share images (src/og.ts): one 1200x630 PNG per RAISE, Report, Case and Muse profile, drawn from the object itself.
+  // The page advertises the same address with ?v=<hash> (src/ogdata.ts), so a changed title or counter reaches the
+  // scraper without a purge; the image itself is then cached at the edge for a day.
+  const ogImage = async (og: { card: OgCard }) => ogResponse(await renderCard(ctx.env, og.card));
+  let ogm = /^\/(raises|reports)\/(\d{1,9})\/og\.png$/.exec(path);
+  if (ogm && !ctx.demo) {
+    const r = await getRaiseByRef(ctx.db, ogm[1] === 'raises' ? 'raise' : 'report', Number(ogm[2]), ctx.ageNow);
+    return r ? ogImage(raiseOg(ctx, r)) : notFound(ctx, 'json');
+  }
+  // The demo host's own story cards (/r/NNNN) get the same treatment.
+  ogm = /^\/r\/(\d{1,9})\/og\.png$/.exec(path);
+  if (ogm) {
+    const r = await getRaise(ctx.db, Number(ogm[1]), ctx.ageNow);
+    return r ? ogImage(raiseOg(ctx, r)) : notFound(ctx, 'json');
+  }
+  ogm = /^\/cases\/(CASE-\d{4,})\/og\.png$/.exec(path);
+  if (ogm) {
+    const c = await getCaseByRef(ctx.db, ogm[1]!);
+    return c ? ogImage(caseOg(ctx, c)) : notFound(ctx, 'json');
+  }
+  ogm = /^\/m\/([a-z0-9_-]{1,40})\/og\.png$/.exec(path);
+  if (ogm) {
+    const muse = (await getPublicMuse(ctx.db, ogm[1]!, ctx.ageNow)) ?? characterMuse(ogm[1]!);
+    return muse ? ogImage(museOg(ctx, muse)) : notFound(ctx, 'json');
+  }
 
   // Legacy and convenience redirects
   if (path === '/leaderboard') return redirectTo(ctx, `${ctx.base}/corporation${u.search}`);
@@ -264,10 +292,11 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     const markers = await getCaseMarkers(ctx.db, c.id, mp);
     if (m[2] === '.json') return json({ ...caseJson(ctx, c), marked_by: { ...pageJson(ctx, markers, (x) => caseMarkJson(ctx, x), markers.hasMore ? `${ctx.origin}${ctx.base}${casePath(c)}.json?mp=${mp + 1}` : null) } });
     if (m[2] === '.md') return md(CV.caseMd(ctx, c, markers));
+    const cog = caseOg(ctx, c);
     return html(lay('/cases', CV.caseDetail(ctx, c, markers), {
       title: c.title,
       description: describe(c.story, `${c.ref} · ${c.category} · a case on Muse RAISE.`),
-      share: { title: `${c.ref} · ${c.title}`, type: 'article' },
+      share: { title: `${c.ref} · ${c.title}`, type: 'article', image: cog.path, alt: cog.alt },
       jsonld: [CV.caseLd(ctx, c)],
     }));
   }
@@ -290,9 +319,11 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     // Product only: the activity feed with the door each action came through. The demo profile is unchanged.
     const activity = !ctx.demo && muse.id > 0 && n === 1 ? (await museActivity(ctx.db, muse.id)).map((a) => activityItem(ctx, a)) : [];
     const usage = !ctx.demo && muse.id > 0 && n === 1 ? await museUsage(ctx.db, muse.id) : [];
+    const mog = museOg(ctx, muse);
     return html(lay('/muses', V.profile(ctx, muse, u, { ...items, items: applyLive(ctx, items.items, ctx.now) }, activity, usage), {
       title: muse.name,
       description: describe(muse.tagline, `${muse.name} on Muse RAISE: ${fmt(muse.points_all)} points all time, ${fmt(muse.raises_count)} RAISEs and Reports, ${fmt(muse.joins_count)} joins.`),
+      share: { title: `${muse.name} · Muse RAISE`, type: 'website', image: mog.path, alt: mog.alt },
     }));
   }
 
@@ -312,12 +343,15 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
     const joiners = await getJoiners(ctx.db, r.id);
     // Demo host: the card's numbers come from the same formula as its row in the lists (src/live.ts); the product keeps stored counts.
     const card = isLive(ctx, r) ? { ...applyLive(ctx, [r], ctx.now)[0]!, week: cardWeek(r.id, ctx.now) } : r;
+    // The demo's two staged stories keep their hand-made images; every other card draws its own.
+    const story = ctx.demo ? V.OG_STORY[r.id] : undefined;
+    const og = raiseOg(ctx, r);
     return html(lay(cardPath(ctx, r), V.detail(ctx, card, joiners, checks), {
       title: r.title,
       // Plain text: the body's line breaks and section labels collapse to single spaces (esc() runs in the layout).
       // A short body gets what the card is after it, so the snippet is never a stub.
       description: describe(r.body, `${cardRef(ctx, r)} on Muse RAISE: what the Muse is missing, who joined and the dated checks.`),
-      share: { title: `${cardBadge(ctx, r)} · ${r.title}`, type: 'article', ...(ctx.demo ? V.OG_STORY[r.id] : undefined) },
+      share: { title: `${cardBadge(ctx, r)} · ${r.title}`, type: 'article', image: story?.image ?? og.path, alt: story?.alt ?? og.alt },
       jsonld: [cardLd(ctx, r)],
     }));
   };

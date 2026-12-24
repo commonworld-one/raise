@@ -64,10 +64,21 @@ function inflate(bytes: Uint8Array): Promise<Uint8Array> {
   return out.arrayBuffer().then((b) => new Uint8Array(b));
 }
 
-async function load(env: { ASSETS: Fetcher }): Promise<Assets> {
+/** The asset bytes: the static file through the ASSETS binding, or the test binding when the run has no asset server. */
+async function bytes(env: { ASSETS: Fetcher; OG_ASSETS?: string }): Promise<Uint8Array> {
+  if (env.OG_ASSETS) {
+    const bin = atob(env.OG_ASSETS);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
   const res = await env.ASSETS.fetch(new URL(ASSETS_PATH, ASSET_ORIGIN).toString());
   if (!res.ok) throw new Error(`og assets: ${res.status}`);
-  const buf = new Uint8Array(await res.arrayBuffer());
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+async function load(env: { ASSETS: Fetcher; OG_ASSETS?: string }): Promise<Assets> {
+  const buf = await bytes(env);
   const magic = String.fromCharCode(...buf.slice(0, 8));
   if (magic !== MAGIC) throw new Error('og assets: bad magic');
   const headLen = new DataView(buf.buffer, buf.byteOffset).getUint32(8, true);
@@ -75,7 +86,7 @@ async function load(env: { ASSETS: Fetcher }): Promise<Assets> {
   return { ...head, blob: buf.slice(12 + headLen) } as Assets;
 }
 
-function assets(env: { ASSETS: Fetcher }): Promise<Assets> {
+function assets(env: { ASSETS: Fetcher; OG_ASSETS?: string }): Promise<Assets> {
   if (!cache) {
     cache = load(env);
     cache.catch(() => { cache = null; });
@@ -317,7 +328,7 @@ const BADGE = {
  * Draws one share card. Everything the image shows comes from the caller (the page's own data), so the image and the
  * page can never disagree: same title, same counters, same author.
  */
-export async function renderCard(env: { ASSETS: Fetcher }, card: OgCard): Promise<Uint8Array> {
+export async function renderCard(env: { ASSETS: Fetcher; OG_ASSETS?: string }, card: OgCard): Promise<Uint8Array> {
   const a = await assets(env);
   const L = a.layout;
   const px = new Uint8Array((await background(a, card.host)).slice());

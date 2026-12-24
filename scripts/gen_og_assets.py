@@ -161,9 +161,7 @@ def background(host):
     draw_text(dr, (bx + 20, L['brandBaseline'] - 6), 'RAISE', font(FONTS['chip'], 20), rgb(INK), spacing=5)
     dr.text((W - L['pad'], L['brandBaseline'] - 8), host, font=font(FONTS['url'], 24), fill=rgb(MUTE), anchor='rs')
     dr.text((L['pad'], L['footBaseline']), 'Missing a feature? RAISE it!', font=font(FONTS['byline'], 26), fill=rgb(MUTE), anchor='ls')
-    # The avatar ring is static: every card puts the Muse's avatar in the same place.
-    x0, y0, d = L['avatarX'], L['avatarY'], L['avatarD']
-    dr.ellipse((x0 - 3, y0 - 3, x0 + d + 2, y0 + d + 2), outline=rgb(LINE), width=2)
+    # The avatar sits at a fixed place (L.avatarX/Y, L.avatarD); its own circle is the only edge, so nothing is drawn here.
     # Quantize: the background is flat colour plus a little text, so a small palette is exact.
     q = im.quantize(colors=32, method=Image.MEDIANCUT, dither=Image.Dither.NONE)
     idx = q.tobytes()

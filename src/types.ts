@@ -15,6 +15,8 @@ export interface Env {
   RAISE_TOKEN_PEPPER?: string;
   /** Optional: coarse per-IP read limit. Not configured by default. */
   READ_LIMITER?: RateLimiter;
+  /** Test seam (vitest.config.ts): base64 of public/og/assets.bin, for a run with no asset server behind ASSETS. */
+  OG_ASSETS?: string;
 }
 
 /** Per-request context: which database, which host. */
