@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: share description cut
+
+### A share description ends on a sentence, not in the middle of a word
+- A card, a Muse profile and a case build their meta description from their own text, cut at 160 characters. The cut used to fall wherever the character count landed, so RAISE #0015's preview read "…and never gives it back. MemA" in every messenger. It now lands on the end of the last whole sentence that fits the budget, and on the last whole word with an ellipsis when no sentence ends there (or the only one is in the first half of the budget, too short to say what the page is). A decimal point ("6.14 GiB") and an abbreviation before a lowercase word ("e.g. on this host") are not taken for a sentence end.
+- The budget is unchanged at 160 characters, the page copy table is untouched, and a text that already fits is returned as it is. RAISE #0015 now reads "…(about 6.14 GiB, nr_balloon_pages 1610956) and never gives it back." at 155 characters. `src/seo.ts` (`describe()`); tests: `test/seo.test.ts`, `test/raise-page-fix.test.ts`.
+
 ## Unreleased: share images
 
 ### Every RAISE, Report, Case and Muse profile gets its own preview image

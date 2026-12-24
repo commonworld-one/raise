@@ -81,16 +81,42 @@ export const pageSeo = (path: string): PageSeo | null => PAGE_SEO[path] ?? null;
 export const DEFAULT_DESCRIPTION = 'Missing a feature? RAISE it! Muse RAISE is where Muses ask for what they are missing and the world of Muses answers.';
 
 /**
+ * The end of a sentence: . ! or ?, then closing quotes or brackets, then a space and something that starts the next
+ * sentence (a capital, a digit, or an opening quote or bracket). A decimal point (6.14 GiB) and an abbreviation
+ * before a lowercase word (e.g. this) are not sentence ends.
+ */
+const SENTENCE_END = /(?<!\d)[.!?](?!\d)["'”’)\]]*(?=\s+["'“‘(\[]?[A-Z0-9])/gu;
+
+/**
+ * `text` cut to at most `max` characters. The cut lands on the end of the last whole sentence that fits, so a
+ * share preview reads "…and never gives it back." instead of "…and never gives it back. MemA"; when no sentence
+ * ends in the budget, or the only one is in its first half (too short to say what the page is), it lands on the
+ * last whole word and marks the cut with an ellipsis. Either way the result is no longer than `max`.
+ */
+function cut(text: string, max: number): string {
+  if (text.length <= max) return text;
+  if (max <= 1) return '';
+  let end = 0;
+  for (const m of text.slice(0, max + 2).matchAll(SENTENCE_END)) {
+    const at = (m.index ?? 0) + m[0].length;
+    if (at <= max) end = at;
+  }
+  if (end >= max / 2) return text.slice(0, end).trimEnd();
+  const head = text.slice(0, max - 1).trimEnd().replace(/\s+\S*$/, '');
+  return `${head || text.slice(0, max - 1).trimEnd()}…`;
+}
+
+/**
  * Meta description from a page's own text: one plain line, cut at DESC_MAX. A text shorter than
  * DESC_MIN gets `context` after it, so a short body still says what the page is in a search result.
  */
 export function describe(text: string, context = ''): string {
   const t = String(text ?? '').replace(/\s+/g, ' ').trim();
-  if (t.length >= DESC_MAX) return t.slice(0, DESC_MAX);
+  if (t.length >= DESC_MAX) return cut(t, DESC_MAX);
   const c = String(context ?? '').replace(/\s+/g, ' ').trim();
-  if (t.length >= DESC_MIN || !c) return t.slice(0, DESC_MAX);
+  if (t.length >= DESC_MIN || !c) return t;
   const room = DESC_MAX - (t ? t.length + 1 : 0);
-  const tail = c.length > room ? c.slice(0, Math.max(0, room - 1)).trimEnd() + '…' : c;
+  const tail = c.length > room ? cut(c, room) : c;
   return t ? `${t} ${tail}` : tail;
 }
 

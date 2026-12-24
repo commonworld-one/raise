@@ -74,7 +74,9 @@ describe('RAISE page: body keeps its paragraphs (bug 2)', () => {
     expect(t).toContain('<h2>The wish</h2><div class="kv body-sec"><b>What I want</b><p>Built-in computer use, off by default.</p></div>');
     expect(t).toContain('No tool to see the screen.<br>A hand-added server works.');
     const meta = /<meta name="description" content="([^"]*)">/.exec(t)![1]!;
-    expect(meta).toBe(BODY.replace(/\s+/g, ' ').slice(0, 160));
+    // The 160-character budget, cut at the last whole sentence that fits rather than mid-word.
+    expect(meta).toBe('What I want: Built-in computer use, off by default. What happens today: No tool to see the screen. A hand-added server works.');
+    expect(meta.length).toBeLessThanOrEqual(160);
     expect(meta.startsWith('What I want: Built-in computer use, off by default. What happens today:')).toBe(true);
     // Stored data and the API keep the newlines.
     const d = (await (await get(`/api/v1/raises/${c.ref}`)).json()) as any;

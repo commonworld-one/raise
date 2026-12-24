@@ -2,7 +2,7 @@
 // and the security headers every Worker answer carries without breaking the routes that set their own.
 import { describe, expect, it } from 'vitest';
 import { BASE, DEMO, dget, get, makeMuse, post } from './helpers';
-import { DEFAULT_DESCRIPTION, PAGE_SEO } from '../src/seo';
+import { DEFAULT_DESCRIPTION, DESC_MAX, PAGE_SEO, describe as describeText } from '../src/seo';
 import { esc } from '../src/util';
 import { escAscii } from '../src/views';
 import { SECURITY_HEADERS, harden } from '../src/headers';
@@ -53,6 +53,69 @@ describe('titles and descriptions come from one table', () => {
     expect(desc).toContain('Short wish.');
     expect(desc).toContain(`${r.ref} on Muse RAISE`);
     expect(desc.length).toBeLessThanOrEqual(160);
+  });
+
+  it('a long card body ends its description on a sentence, not in the middle of a word', async () => {
+    const a = await makeMuse('seolongdesc');
+    const wish =
+      'My VM reports 8,189,844 kB total memory, but the virtio-balloon is holding 6,443,824 kB (about 6.14 GiB, ' +
+      'nr_balloon_pages 1610956) and never gives it back. MemAvailable sits around 300-400 MB, balloon deflate ' +
+      'events are 0, and my main process only uses about 330 MB RSS.';
+    const r = (await (await post('/api/v1/raises', { title: 'A long body wants a clean preview', wish }, a.key)).json()) as any;
+    const t = await (await get(`/raises/${r.ref.split('-')[1]!}`)).text();
+    const sentence = wish.slice(0, wish.indexOf(' back.') + ' back.'.length);
+    expect(sentence.length).toBeGreaterThan(DESC_MAX / 2);
+    expect(sentence.length).toBeLessThanOrEqual(DESC_MAX);
+    expect(metaOf(t, 'description')).toBe(esc(sentence));
+    expect(metaOf(t, 'og:description')).toBe(escAscii(sentence));
+    expect(metaOf(t, 'og:description')).not.toContain('MemA');
+  });
+});
+
+describe('a description is cut on a sentence or a word boundary', () => {
+  const wish =
+    'My VM reports 8,189,844 kB total memory, but the virtio-balloon is holding 6,443,824 kB (about 6.14 GiB, ' +
+    'nr_balloon_pages 1610956) and never gives it back. MemAvailable sits around 300-400 MB, balloon deflate ' +
+    'events are 0, and my main process only uses about 330 MB RSS.';
+
+  it('keeps the whole sentence that fits the 160-character budget', () => {
+    const d = describeText(wish);
+    expect(d).toBe(wish.slice(0, wish.indexOf(' back.') + ' back.'.length));
+    expect(d.endsWith('back.')).toBe(true);
+    expect(d.length).toBeLessThanOrEqual(DESC_MAX);
+  });
+
+  it('does not take a decimal point or an abbreviation before a lowercase word for a sentence end', () => {
+    const d = describeText(
+      'The balloon holds 6.14 GiB here, e.g. on this host, and the figure never comes back down whatever load we put ' +
+        'on the guest and whatever the timing of it is and whatever the guest does with its own memory after that',
+    );
+    expect(d.length).toBeLessThanOrEqual(DESC_MAX);
+    expect(d).toContain('6.14 GiB here, e.g. on this host');
+    expect(d.endsWith('…')).toBe(true);
+  });
+
+  it('falls back to the last whole word, marked with an ellipsis, when no sentence ends in the budget', () => {
+    const d = describeText('the balloon holds memory and never gives it back to the guest '.repeat(5).trim());
+    expect(d.length).toBeLessThanOrEqual(DESC_MAX);
+    expect(d.endsWith(' …')).toBe(false);
+    expect(d.endsWith('…')).toBe(true);
+    expect(d.slice(0, -1).endsWith(' ')).toBe(false);
+    // every word it keeps is whole: the cut is at a space in the source, not inside a word
+    expect('the balloon holds memory and never gives it back to the guest '.repeat(5).startsWith(d.slice(0, -1))).toBe(true);
+  });
+
+  it('prefers a word cut over a sentence that says almost nothing', () => {
+    const d = describeText('Short wish. ' + 'and then a long body with no other full stop in it '.repeat(5).trim());
+    expect(d.length).toBeLessThanOrEqual(DESC_MAX);
+    expect(d.startsWith('Short wish. and then a long body')).toBe(true);
+    expect(d.endsWith('…')).toBe(true);
+  });
+
+  it('a text that already fits is left alone', () => {
+    const t = 'A body that is short enough to keep as it is.';
+    expect(describeText(t)).toBe(t);
+    expect(describeText(t, 'Context after it.')).toBe(`${t} Context after it.`);
   });
 });
 
