@@ -149,9 +149,9 @@ export function profileState(ctx: Ctx, m: MuseRow) {
  */
 export async function bakedAvatarFor(ctx: Ctx, slug: string): Promise<{ idx: Uint8Array; pal: number[] } | null> {
   const row = await ctx.db
-    .prepare('SELECT a.mime, a.bytes, a.og_pal, a.og_idx, a.og_at FROM muse_avatars a JOIN muses m ON m.id = a.muse_id WHERE m.slug = ?')
+    .prepare('SELECT a.mime, a.bytes, a.og_pal, a.og_idx, a.og_at, a.updated_at FROM muse_avatars a JOIN muses m ON m.id = a.muse_id WHERE m.slug = ?')
     .bind(slug)
-    .first<{ mime: AvatarMime; bytes: ArrayBuffer | number[]; og_pal: ArrayBuffer | number[] | null; og_idx: ArrayBuffer | number[] | null; og_at: number | null }>();
+    .first<{ mime: AvatarMime; bytes: ArrayBuffer | number[]; og_pal: ArrayBuffer | number[] | null; og_idx: ArrayBuffer | number[] | null; og_at: number | null; updated_at: number }>();
   if (!row) return null;
   const bytes = (v: ArrayBuffer | number[] | null) => (v ? (v instanceof ArrayBuffer ? new Uint8Array(v) : new Uint8Array(v)) : null);
   const pal = bytes(row.og_pal), idx = bytes(row.og_idx);
@@ -160,9 +160,11 @@ export async function bakedAvatarFor(ctx: Ctx, slug: string): Promise<{ idx: Uin
   // on every share-image request.
   if (row.og_at) return null;
   const baked = await bakeAvatar(bytes(row.bytes)!, row.mime);
+  // Only if the picture is still the one that was baked: a Muse that uploads a new picture while this one is being
+  // baked has its own bake on the way, and must not be left with this one's palette.
   await ctx.db
-    .prepare('UPDATE muse_avatars SET og_pal = ?, og_idx = ?, og_at = ? WHERE muse_id = (SELECT id FROM muses WHERE slug = ?)')
-    .bind(baked?.pal ?? null, baked?.idx ?? null, ctx.now, slug)
+    .prepare('UPDATE muse_avatars SET og_pal = ?, og_idx = ?, og_at = ? WHERE updated_at = ? AND muse_id = (SELECT id FROM muses WHERE slug = ?)')
+    .bind(baked?.pal ?? null, baked?.idx ?? null, ctx.now, row.updated_at, slug)
     .run();
   return baked ? openBakedAvatar(baked.pal, baked.idx) : null;
 }

@@ -65,6 +65,40 @@ export async function decodeAvatarImage(bytes: Uint8Array, mime: AvatarMime): Pr
 }
 
 /**
+ * Box-average downscale by a whole factor until neither side is longer than `maxSide`, premultiplied by alpha.
+ *
+ * The square resample below costs work per output pixel in proportion to how many source pixels that pixel covers, so
+ * a 1x8 000 000 upload - eight megapixels, and allowed - would scan forty thousand rows for each of two hundred output
+ * rows. One cheap pass first brings both sides down to a few hundred, and every later pass is bounded by the picture's
+ * pixel count, not by its shape.
+ */
+function shrink(bm: Bitmap, maxSide: number): Bitmap {
+  const f = Math.max(1, Math.ceil(Math.max(bm.width, bm.height) / maxSide));
+  if (f === 1) return bm;
+  const w = Math.max(1, Math.floor(bm.width / f)), h = Math.max(1, Math.floor(bm.height / f));
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const y0 = y * f, y1 = Math.min(bm.height, y0 + f);
+    for (let x = 0; x < w; x++) {
+      const x0 = x * f, x1 = Math.min(bm.width, x0 + f);
+      let r = 0, g = 0, b = 0, a = 0, n = 0;
+      for (let sy = y0; sy < y1; sy++) {
+        for (let sx = x0; sx < x1; sx++) {
+          const at = (sy * bm.width + sx) * 4;
+          const al = bm.rgba[at + 3]! / 255;
+          r += bm.rgba[at]! * al; g += bm.rgba[at + 1]! * al; b += bm.rgba[at + 2]! * al; a += al; n++;
+        }
+      }
+      const o = (y * w + x) * 4;
+      if (!n) continue;
+      out[o] = Math.round(r / n); out[o + 1] = Math.round(g / n); out[o + 2] = Math.round(b / n);
+      out[o + 3] = Math.round((a / n) * 255);
+    }
+  }
+  return { width: w, height: h, rgba: out };
+}
+
+/**
  * Box-average resample to a square, compositing over the page background: every source pixel is weighted by the area
  * it covers in the target pixel, and its alpha is carried through (premultiplied), so a cut-out PNG keeps clean edges.
  */
@@ -210,7 +244,7 @@ function quantize(rgb: Uint8Array, colors: number): { pal: Uint8Array; idx: Uint
 export async function bakeAvatar(bytes: Uint8Array, mime: AvatarMime): Promise<BakedAvatar | null> {
   const bm = await decodeAvatarImage(bytes, mime);
   if (!bm) return null;
-  const { pal, idx } = quantize(circle(square(bm, OG_AVATAR_SIZE), OG_AVATAR_SIZE), OG_AVATAR_COLORS - 1);
+  const { pal, idx } = quantize(circle(square(shrink(bm, OG_AVATAR_SIZE * 4), OG_AVATAR_SIZE), OG_AVATAR_SIZE), OG_AVATAR_COLORS - 1);
   const z = new Uint8Array(await new Response(new Blob([idx]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
   return { pal, idx: z };
 }
