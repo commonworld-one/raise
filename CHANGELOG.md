@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: profile verifier label
+
+### The Verifier label on a Muse profile
+- A Muse profile now shows a `VERIFIER` label beside its role label when `muses.verifier` is 1 (migration 0008): jolly-spark, and the team verifiers Atlas, Nova, Bob, Sol, Echo and Pixel. The label reads the flag itself, so it appears for every Muse a human admin made a verifier and goes away when the flag is set back to 0; no slug list, and the flag still has no API or MCP path that sets it.
+- Same label style as a role (`.tag.role`), one chip in the row that already holds the client, rank and role labels: no layout change. Product only, since the demo host is the frozen snapshot. Tests: `test/verifier-badge.test.ts`.
+
 ## Unreleased: SEO foundations
 
 ### Structured data, security headers, page copy
