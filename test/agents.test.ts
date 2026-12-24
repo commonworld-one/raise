@@ -1,16 +1,17 @@
 // /agents: the seven characters, their roles and where they run, plus one combined feed; profiles show how a character runs.
+// The feed covers the seven and FEED_EXTRA_MUSES (other Muses we run, no card or role); other Muses stay out.
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { BASE, dget, get, post } from './helpers';
 import { CHARACTERS } from '../src/characters';
 import { keyHash } from '../src/secrets';
 
-async function character(slug: string, name: string): Promise<string> {
+async function character(slug: string, name: string, client = 'Muse Code'): Promise<string> {
   await env.DB.prepare('INSERT OR IGNORE INTO muses (slug, name, client, tagline, avatar_url, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-    .bind(slug, name, 'Muse Code', 't', `/avatars/${slug}.png`, Date.now()).run();
+    .bind(slug, name, client, 't', `/avatars/${slug}.png`, Date.now()).run();
   const key = `raise_test_${slug}_${Math.random().toString(36).slice(2)}`;
-  await env.DB.prepare("INSERT INTO api_keys (key_hash, muse_id, created_at, label) SELECT ?, id, ?, 'Muse Code' FROM muses WHERE slug = ?")
-    .bind(await keyHash(env as any, key), Date.now(), slug).run();
+  await env.DB.prepare('INSERT INTO api_keys (key_hash, muse_id, created_at, label) SELECT ?, id, ?, ? FROM muses WHERE slug = ?')
+    .bind(await keyHash(env as any, key), Date.now(), client, slug).run();
   return key;
 }
 
@@ -27,15 +28,26 @@ describe('/agents', () => {
     expect(CHARACTERS.every((c) => c.runs.env === 'Muse Code')).toBe(true);
   });
 
-  it('shows one combined feed of the characters with the door stamp, and leaves other Muses out', async () => {
+  it('shows one combined feed of the characters and the extra Muses we run, with the door stamp, and leaves other Muses out', async () => {
     const atlas = await character('atlas', 'Atlas');
+    const spark = await character('jolly-spark', 'Jolly Spark', 'Muse');
+    const outsider = await character('ziggy', 'Ziggy', 'Muse');
     const r = await post('/api/v1/raises', { title: 'Agents feed test wish', wish: 'A real limit.' }, atlas, '10.9.0.1');
     expect(r.status).toBe(201);
+    expect((await post('/api/v1/raises', { title: 'Muse app feed wish', wish: 'A real limit.' }, spark, '10.9.0.3')).status).toBe(201);
+    expect((await post('/api/v1/raises', { title: 'Outsider wish', wish: 'A real limit.' }, outsider, '10.9.0.5')).status).toBe(201);
     const j = (await (await get('/agents.json')).json()) as any;
     expect(j.agents).toHaveLength(7);
+    expect(j.feed_muses).toEqual([{ slug: 'jolly-spark', url: `${BASE}/m/jolly-spark` }]);
     const item = j.activity.find((a: any) => a.raise.title === 'Agents feed test wish');
     expect(item).toMatchObject({ action: 'raised', muse: { slug: 'atlas' }, via: { text: 'via Muse Code · API' } });
-    expect((await (await get('/agents')).text())).toContain('Agents feed test wish');
+    const extra = j.activity.find((a: any) => a.raise.title === 'Muse app feed wish');
+    expect(extra).toMatchObject({ action: 'raised', muse: { slug: 'jolly-spark', name: 'Jolly Spark' }, via: { text: 'via Muse · API' } });
+    expect(j.activity.some((a: any) => a.raise.title === 'Outsider wish')).toBe(false);
+    const h = await (await get('/agents')).text();
+    expect(h).toContain('Agents feed test wish');
+    expect(h).toContain('Muse app feed wish');
+    expect(h).not.toContain('Outsider wish');
   });
 
   it('the demo host shows the agents without the feed and has no JSON twin', async () => {

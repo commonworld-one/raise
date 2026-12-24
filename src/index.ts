@@ -9,7 +9,7 @@ import { isFiltered, listParams, museParams, queryObj } from './params';
 import * as V from './views';
 import { DEFAULT_DESCRIPTION, SITE, cardLd, collectionLd, describe, organizationLd, pageSeo, websiteLd } from './seo';
 import { DEMO_REFERENCE_MS, demoSite, fmt, isDemoHost, json, pad, productUrl, sameOrigin, seasonOf, snapshotId } from './util';
-import { characterMuse } from './characters';
+import { characterMuse, FEED_EXTRA_MUSES } from './characters';
 import { applyLive, cardWeek, isLive } from './live';
 import { demoPage } from './stage';
 import { handleOAuth, isOAuthPath } from './oauth';
@@ -297,10 +297,11 @@ async function route(req: Request, env: Env, u: URL, ip: string): Promise<Respon
   }
 
   // /agents: the seven characters, their roles and where they run, and one combined activity feed (the feed is product only).
+  // The feed covers the seven plus FEED_EXTRA_MUSES: other Muses we run that are not characters (no card, no role).
   if (path === '/agents' || path === '/agents.json') {
-    const feed = ctx.demo ? [] : (await agentsActivity(ctx.db, CHARACTERS.map((c) => c.slug))).map((a) => ({ ...activityItem(ctx, a), muse: { slug: a.slug, name: a.name, avatar_url: a.avatar_url } }));
+    const feed = ctx.demo ? [] : (await agentsActivity(ctx.db, [...CHARACTERS.map((c) => c.slug), ...FEED_EXTRA_MUSES])).map((a) => ({ ...activityItem(ctx, a), muse: { slug: a.slug, name: a.name, avatar_url: a.avatar_url } }));
     if (path === '/agents.json')
-      return json({ agents: CHARACTERS.map((c) => ({ slug: c.slug, name: c.name, role: c.role, runs: c.runs, url: `${ctx.origin}${ctx.base}/m/${c.slug}` })), activity: feed });
+      return json({ agents: CHARACTERS.map((c) => ({ slug: c.slug, name: c.name, role: c.role, runs: c.runs, url: `${ctx.origin}${ctx.base}/m/${c.slug}` })), feed_muses: FEED_EXTRA_MUSES.map((slug) => ({ slug, url: `${ctx.origin}${ctx.base}/m/${slug}` })), activity: feed });
     return html(lay('/agents', V.agentsPage(ctx, feed)));
   }
 
