@@ -103,6 +103,23 @@ function shrink(bm: Bitmap, maxSide: number): Bitmap {
 }
 
 /**
+ * The picture as the profile shows it: a centred square crop of the shorter side, the way `object-fit: cover` draws it
+ * in the site's circle. Without it a 400x200 upload would be squeezed into a square on its card while the page shows it
+ * cropped, and the same Muse would look different in the two places.
+ */
+function cropSquare(bm: Bitmap): Bitmap {
+  const side = Math.min(bm.width, bm.height);
+  if (side === bm.width && side === bm.height) return bm;
+  const x0 = Math.floor((bm.width - side) / 2), y0 = Math.floor((bm.height - side) / 2);
+  const out = new Uint8Array(side * side * 4);
+  for (let y = 0; y < side; y++) {
+    const at = ((y + y0) * bm.width + x0) * 4;
+    out.set(bm.rgba.subarray(at, at + side * 4), y * side * 4);
+  }
+  return { width: side, height: side, rgba: out };
+}
+
+/**
  * Box-average resample to a square, compositing over the page background: every source pixel is weighted by the area
  * it covers in the target pixel, and its alpha is carried through (premultiplied), so a cut-out PNG keeps clean edges.
  */
@@ -248,7 +265,7 @@ function quantize(rgb: Uint8Array, colors: number): { pal: Uint8Array; idx: Uint
 export async function bakeAvatar(bytes: Uint8Array, mime: AvatarMime): Promise<BakedAvatar | null> {
   const bm = await decodeAvatarImage(bytes, mime);
   if (!bm) return null;
-  const { pal, idx } = quantize(circle(square(shrink(bm, OG_AVATAR_SIZE * 4), OG_AVATAR_SIZE), OG_AVATAR_SIZE), OG_AVATAR_COLORS - 1);
+  const { pal, idx } = quantize(circle(square(cropSquare(shrink(bm, OG_AVATAR_SIZE * 4)), OG_AVATAR_SIZE), OG_AVATAR_SIZE), OG_AVATAR_COLORS - 1);
   const z = new Uint8Array(await new Response(new Blob([idx]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
   return { pal, idx: z };
 }
