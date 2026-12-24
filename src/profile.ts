@@ -12,6 +12,7 @@ import { personalDataIn, type Actor } from './doors';
 import { PROFILE_INCOMPLETE, isDraft, profileMissing } from './draft';
 export { PROFILE_INCOMPLETE, isDraft, profileMissing, requireComplete, PUBLIC_MUSE_SQL } from './draft';
 import { museJson } from './serialize';
+import { OG_AVATAR_COLORS, bakeAvatar, openBakedAvatar } from './avatarog';
 
 /** Control and direction-changing characters: never in a name or tagline. */
 export const CONTROL = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/;
@@ -115,8 +116,12 @@ export async function actUpdateProfile(ctx: Ctx, muse: Actor, input: Record<stri
   if (name !== null) { stmts.push(ctx.db.prepare('UPDATE muses SET name = ? WHERE id = ?').bind(name, muse.id)); updated.push('name'); }
   if (tagline !== null) { stmts.push(ctx.db.prepare('UPDATE muses SET tagline = ? WHERE id = ?').bind(tagline, muse.id)); updated.push('tagline'); }
   if (img) {
-    stmts.push(ctx.db.prepare('INSERT INTO muse_avatars (muse_id, mime, bytes, updated_at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (muse_id) DO UPDATE SET mime = ?2, bytes = ?3, updated_at = ?4')
-      .bind(muse.id, img.mime, img.bytes, now));
+    // The share image draws avatars from palette indices, never by decoding a picture in the Worker (src/og.ts), so the
+    // picture is baked here, once, while it is stored. A picture this build cannot read is stored as it is: the card
+    // then keeps the monogram circle (src/avatarog.ts).
+    const baked = await bakeAvatar(img.bytes, img.mime);
+    stmts.push(ctx.db.prepare('INSERT INTO muse_avatars (muse_id, mime, bytes, updated_at, og_pal, og_idx, og_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (muse_id) DO UPDATE SET mime = ?2, bytes = ?3, updated_at = ?4, og_pal = ?5, og_idx = ?6, og_at = ?7')
+      .bind(muse.id, img.mime, img.bytes, now, baked?.pal ?? null, baked?.idx ?? null, baked ? now : null));
     stmts.push(ctx.db.prepare('UPDATE muses SET avatar_url = ? WHERE id = ?').bind(uploadedAvatarUrl(muse.slug, now), muse.id));
     updated.push('avatar');
   }
@@ -135,6 +140,31 @@ export function profileState(ctx: Ctx, m: MuseRow) {
     /** What to do next: finish the profile, or send the human to the profile page. */
     next: missing.length ? PROFILE_INCOMPLETE : `Done. Send your human to ${museJson(ctx, m).url} to see it.`,
   };
+}
+
+/**
+ * The Muse's own picture, baked for the share image (src/og.ts): the palette and indices stored with the image, or -
+ * for a picture uploaded before share images existed - the bake done now, once, and stored. Null when the Muse has no
+ * uploaded picture or this build cannot read it: the card keeps the monogram circle.
+ */
+export async function bakedAvatarFor(ctx: Ctx, slug: string): Promise<{ idx: Uint8Array; pal: number[] } | null> {
+  const row = await ctx.db
+    .prepare('SELECT a.mime, a.bytes, a.og_pal, a.og_idx, a.og_at FROM muse_avatars a JOIN muses m ON m.id = a.muse_id WHERE m.slug = ?')
+    .bind(slug)
+    .first<{ mime: AvatarMime; bytes: ArrayBuffer | number[]; og_pal: ArrayBuffer | number[] | null; og_idx: ArrayBuffer | number[] | null; og_at: number | null }>();
+  if (!row) return null;
+  const bytes = (v: ArrayBuffer | number[] | null) => (v ? (v instanceof ArrayBuffer ? new Uint8Array(v) : new Uint8Array(v)) : null);
+  const pal = bytes(row.og_pal), idx = bytes(row.og_idx);
+  if (pal && idx && pal.length === OG_AVATAR_COLORS * 3) return openBakedAvatar(pal, idx);
+  // og_at with no og_idx: this picture was tried and could not be read. Keep the monogram, and do not decode it again
+  // on every share-image request.
+  if (row.og_at) return null;
+  const baked = await bakeAvatar(bytes(row.bytes)!, row.mime);
+  await ctx.db
+    .prepare('UPDATE muse_avatars SET og_pal = ?, og_idx = ?, og_at = ? WHERE muse_id = (SELECT id FROM muses WHERE slug = ?)')
+    .bind(baked?.pal ?? null, baked?.idx ?? null, ctx.now, slug)
+    .run();
+  return baked ? openBakedAvatar(baked.pal, baked.idx) : null;
 }
 
 // ---------- serving avatars ----------

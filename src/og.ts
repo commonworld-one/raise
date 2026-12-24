@@ -26,6 +26,16 @@ export interface OgCard {
   byline: string;
   /** A Muse slug whose avatar was pre-rendered (public/avatars/<slug>.png); anything else falls back to a monogram. */
   avatar?: string | null;
+  /**
+   * The Muse's own uploaded avatar, already baked to this renderer's format (src/avatarog.ts): the same 48-colour
+   * palette indices the bundle holds, read from muse_avatars. Takes the place of `avatar`; without either, the
+   * monogram circle.
+   */
+  avatarPixels?: { idx: Uint8Array; pal: number[] } | null;
+  /** The Muse's own uploaded picture, by slug: the route looks its baked pixels up (src/profile.ts, bakedAvatarFor). */
+  avatarUploaded?: string | null;
+  /** The upload's version (the `?v=` of the avatar URL), part of the card's cache-busting hash: a new picture, new URL. */
+  avatarVersion?: string | null;
   /** The letter drawn in the fallback circle. */
   monogram?: string | null;
   /** The footer URL, without the scheme: "raise.commonworld.one/raises/0015". */
@@ -370,12 +380,13 @@ export async function renderCard(env: { ASSETS: Fetcher; OG_ASSETS?: string }, c
   const urlText = fit(urlF!, drawable(urlF!, card.url), 460);
   draw(px, urlF!, urlText, W - L.pad! - Math.round(width(urlF!, urlText)), L.footBaseline!, a.rampBase.mute!);
 
-  // The avatar: a pre-rendered Muse avatar, or a monogram circle when the Muse has none of ours.
-  const av = card.avatar ? avatar(a, card.avatar) : null;
+  // The avatar: the Muse's own picture (baked when it was uploaded), one of the portraits baked into the bundle, or a
+  // monogram circle when the Muse has neither.
+  const baked = card.avatarPixels ?? (card.avatar ? await avatar(a, card.avatar) : null);
   const d = L.avatarD!;
   let avatarPal: number[] | undefined;
-  if (av) {
-    const { idx, pal } = await av;
+  if (baked) {
+    const { idx, pal } = baked;
     avatarPal = pal;
     for (let y = 0; y < d; y++)
       for (let x = 0; x < d; x++) px[(L.avatarY! + y) * W + L.avatarX! + x] = a.avatarBase + idx[y * d + x]!;
